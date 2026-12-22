@@ -1,0 +1,21 @@
+# LeetCode Visual Debugger
+
+Chrome extension (MV3) that traces your LeetCode Python solution line by line in a side
+panel. See [CLAUDE.md](CLAUDE.md) for the architecture and the Trace format.
+
+## Develop
+
+```bash
+npm install        # also copies Pyodide into public/pyodide
+npm test           # Vitest: input parser + harness running in real Pyodide
+npm run compile    # type-check
+npm run build      # -> dist/chrome-mv3
+```
+
+## Load in Chrome
+
+1. `npm run build`
+2. Open `chrome://extensions`, turn on **Developer mode**.
+3. **Load unpacked** → choose `dist/chrome-mv3`.
+4. Open a problem on leetcode.com (reload the tab if it was already open), pick
+   **Python3**, then click the extension's toolbar icon to open the side panel.

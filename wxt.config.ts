@@ -1,0 +1,17 @@
+import { defineConfig } from 'wxt';
+
+export default defineConfig({
+  srcDir: 'src',
+  outDir: 'dist', // visible folder (file pickers hide dot-folders like .output)
+  modules: ['@wxt-dev/module-react'],
+  manifest: {
+    name: 'LeetCode Visual Debugger',
+    description: 'Trace your LeetCode solution line by line in a side panel.',
+    permissions: ['sidePanel', 'tabs'],
+    host_permissions: ['https://leetcode.com/*'],
+    action: { default_title: 'Open LeetCode Visual Debugger' },
+    content_security_policy: {
+      extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'",
+    },
+  },
+});

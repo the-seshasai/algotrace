@@ -1,0 +1,135 @@
+# LeetCode Visual Debugger — Browser Extension
+
+## What this is
+A Chrome extension (Manifest V3) that adds a side panel to leetcode.com. It reads the
+user's code and test input, runs the code in the browser with a line-by-line tracer,
+and shows how variables and data structures change, step by step. It also explains
+failures:
+- Wrong Answer: where the program's state first went against the user's expectation
+- Time Limit Exceeded: which line/loop/recursion is hot, and why (infinite loop,
+  repeated subproblems, too-slow complexity)
+- Failed Submit: auto-capture the failing test case and trace it
+
+Language support: Python first (fully in-browser via Pyodide). JavaScript next.
+Java/C++ later via an optional backend using the SAME trace format.
+
+## Tech stack
+- WXT (Vite-based extension framework) + TypeScript (strict)
+- React for the side panel UI; plain SVG for arrays/lists/trees; Cytoscape.js only for graphs
+- Pyodide bundled locally (npm `pyodide`, files copied into the extension). MV3 bans
+  remote code, so NEVER load Pyodide from a CDN.
+- Manifest CSP must include: `script-src 'self' 'wasm-unsafe-eval'; object-src 'self'`
+- Tracer runs in a Web Worker so the UI never freezes; infinite loops are stopped by
+  the step budget, with `worker.terminate()` as the hard kill
+- Tests: Vitest for TS; Python harness tested with fixture inputs
+
+## Architecture
+```
+LeetCode tab
+ ├─ content script (isolated world): message relay only
+ └─ page bridge (injected into MAIN world):
+     • reads code: monaco.editor.getModels()[0].getValue()
+     • reads language from the editor/lang selector
+     • wraps window.fetch to observe Run/Submit "check" responses
+       (status, failing input, code_output, expected_output, TLE/WA/RE)
+     • reads problem metadata via LeetCode GraphQL (questionData: metaData,
+       exampleTestcaseList, codeSnippets, content)
+     → posts everything to the side panel via runtime messages
+
+Side panel (React)
+ ├─ Controller: holds problem, code, inputs, last trace, analysis
+ ├─ Input builder: LeetCode strings → typed values using metaData param types
+ │    "[1,2,null,3]" → TreeNode, "[1,2,3]" → ListNode, "[[1,2],[2,3]]" → list
+ ├─ Tracer client: sends {language, code, methodName, args, budget} to worker
+ ├─ Analyzer: pure functions over the Trace (WA divergence, TLE causes, hot lines)
+ └─ Visualizer: step slider, play/pause, code view with current line, variables,
+      call stack, structure renderers, recursion tree, heat map
+
+Tracer worker (one per language)
+ └─ python: Pyodide + harness.py using sys.settrace → emits Trace JSON
+```
+
+**Golden rule: the tracer only records. Everything else (visuals, WA, TLE) is pure
+functions reading the Trace.** Never put analysis logic inside the tracer, and never
+put tracing logic inside UI components.
+
+## Trace format (the contract — change it only deliberately, and bump `version`)
+```ts
+type Value =
+  | { t: "int" | "float" | "str" | "bool" | "none"; v: any }
+  | { ref: string };                         // pointer to a heap object
+
+type HeapObj =
+  | { t: "list" | "tuple" | "set"; items: Value[] }
+  | { t: "dict"; entries: [Value, Value][] }
+  | { t: "ListNode" | "TreeNode" | "Node" | string; fields: Record<string, Value> }
+  | { t: "truncated"; size: number };       // big containers are cut off
+
+interface Frame { func: string; line: number; locals: Record<string, Value>; frameId: number }
+
+interface Step {
+  i: number;
+  event: "call" | "line" | "return" | "exception";
+  line: number;
+  func: string;
+  depth: number;
+  stack: Frame[];                 // innermost last
+  heap: Record<string, HeapObj>;  // only objects reachable from stack locals
+  returnValue?: Value;
+  exception?: string;
+  stdout?: string;                // new output produced since the previous step
+}
+
+interface Trace {
+  version: 1;
+  language: "python" | "javascript" | "java" | "cpp";
+  status: "ok" | "exception" | "step_limit" | "killed";
+  result?: Value;                 // the method's return value
+  resultHeap?: Record<string, HeapObj>;
+  steps: Step[];                  // recorded steps (capped by recordBudget)
+  totalLineEvents: number;        // counted even after recording stops
+  lineCounts: Record<number, number>;
+  callCounts: Record<string, number>;          // key: func + serialized args
+  loopStateRepeats?: { line: number; state: string; count: number }[];
+  error?: string;
+}
+```
+- Object identity = Python `id()`, so aliasing and cycles render correctly.
+- Two budgets: `recordBudget` (default 50k steps with snapshots) and `countBudget`
+  (default 5M line events, counting only, used for TLE analysis).
+- Containers over 200 items are recorded as `truncated`.
+
+## Python harness rules
+- User code is compiled with filename `<solution>`; trace ONLY frames whose
+  `co_filename == "<solution>"`. Ignore harness and library frames.
+- Provide LeetCode's helper classes (ListNode, TreeNode, Node for graphs, etc.) and
+  `from typing import *`, `collections`, `heapq`, `math`, `bisect`, `functools`
+  pre-imported, matching LeetCode's environment.
+- Instantiate `Solution()` and call the method named in metaData with the built args.
+- For loop-state repeats: at each line event, hash (line, serialized locals of the
+  current frame); if the same hash repeats more than N times in a row-cycle, record it.
+  That is the infinite-loop signal.
+
+## UI principles
+- The user's problem is "my idea is right but I can't see where the code disagrees
+  with it". Favor clarity over completeness.
+- Arrays: boxes with index labels; int locals whose names look like pointers
+  (i, j, k, l, r, lo, hi, left, right, mid, start, end, slow, fast) and whose values
+  are valid indices are drawn as arrows under the array.
+- Linked lists: nodes + arrows, cycles shown; pointer variables labelled on nodes.
+- Trees: tidy layout in SVG; current node highlighted.
+- Graphs: Cytoscape, visited/queue/stack state coloured.
+- Recursion: call-stack panel + recursion tree built from call/return events;
+  duplicate (func, args) nodes highlighted (missing memoization).
+- Always highlight what changed since the previous step.
+
+## Working agreements
+- Before coding a phase, write a short plan (files, functions, risks) and wait for
+  approval.
+- Small commits per working piece. Keep modules small and typed.
+- LeetCode's DOM and endpoints can change: isolate all LeetCode-specific code in
+  `src/leetcode/` and fail gracefully with a clear message if something isn't found.
+- Never automate submissions or spam LeetCode's endpoints; only react to actions the
+  user takes.
+- When unsure about a LeetCode endpoint or response shape, add logging and ask me to
+  run it and paste the output instead of guessing.

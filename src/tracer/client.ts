@@ -1,0 +1,118 @@
+// TracerClient: owns the worker, applies a wall-clock timeout, and hard-kills with
+// worker.terminate() if the code never yields (e.g. an infinite loop inside a C call).
+import type { ArgSpec } from '../input/parse';
+import type { Trace } from '../shared/trace';
+import {
+  DEFAULT_COUNT_BUDGET,
+  DEFAULT_RECORD_BUDGET,
+  type TraceJob,
+  type WorkerIn,
+  type WorkerOut,
+} from './protocol';
+
+export interface RunOptions {
+  code: string;
+  methodName: string;
+  args: ArgSpec[];
+  recordBudget?: number;
+  countBudget?: number;
+  timeoutMs?: number;
+}
+
+export type RunOutcome =
+  | { ok: true; trace: Trace; ms: number }
+  | { ok: false; error: string; killed?: boolean };
+
+export const DEFAULT_TIMEOUT_MS = 45_000;
+
+export class TracerClient {
+  private worker: Worker | null = null;
+  private nextId = 1;
+  private pending = new Map<number, (o: RunOutcome) => void>();
+  private readyListeners: ((ok: boolean, info: string) => void)[] = [];
+
+  onReady(fn: (ok: boolean, info: string) => void): void {
+    this.readyListeners.push(fn);
+  }
+
+  /** Start loading Pyodide early so the first Trace click is fast. */
+  warmUp(): void {
+    this.ensureWorker();
+  }
+
+  run(opts: RunOptions): Promise<RunOutcome> {
+    const worker = this.ensureWorker();
+    const job: TraceJob = {
+      id: this.nextId++,
+      code: opts.code,
+      methodName: opts.methodName,
+      args: opts.args,
+      recordBudget: opts.recordBudget ?? DEFAULT_RECORD_BUDGET,
+      countBudget: opts.countBudget ?? DEFAULT_COUNT_BUDGET,
+    };
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(job.id);
+        this.kill();
+        resolve({
+          ok: false,
+          killed: true,
+          error: `Stopped after ${Math.round((opts.timeoutMs ?? DEFAULT_TIMEOUT_MS) / 1000)}s (wall-clock limit).`,
+        });
+      }, opts.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+      this.pending.set(job.id, (o) => {
+        clearTimeout(timer);
+        resolve(o);
+      });
+      worker.postMessage({ type: 'run', job } satisfies WorkerIn);
+    });
+  }
+
+  /** Hard kill; a fresh worker (and Pyodide) is created on the next run. */
+  kill(): void {
+    this.worker?.terminate();
+    this.worker = null;
+    for (const [, done] of this.pending) done({ ok: false, killed: true, error: 'Tracer was stopped.' });
+    this.pending.clear();
+  }
+
+  private ensureWorker(): Worker {
+    if (this.worker) return this.worker;
+    const w = new Worker(new URL('./python.worker.ts', import.meta.url), { type: 'module' });
+    w.onmessage = (ev: MessageEvent<WorkerOut>) => this.handle(ev.data);
+    w.onerror = (ev) => {
+      console.error('[LCVD] worker error', ev);
+      this.readyListeners.forEach((f) => f(false, ev.message || 'Worker failed to start'));
+    };
+    w.postMessage({ type: 'init' } satisfies WorkerIn);
+    this.worker = w;
+    return w;
+  }
+
+  private handle(m: WorkerOut): void {
+    switch (m.type) {
+      case 'ready':
+        this.readyListeners.forEach((f) => f(true, `Python ready in ${m.ms} ms`));
+        return;
+      case 'init_error':
+        this.readyListeners.forEach((f) => f(false, `Could not load Python: ${m.error}`));
+        return;
+      case 'result': {
+        const done = this.pending.get(m.id);
+        this.pending.delete(m.id);
+        try {
+          done?.({ ok: true, trace: JSON.parse(m.traceJson) as Trace, ms: m.ms });
+        } catch (e) {
+          done?.({ ok: false, error: `Bad trace JSON: ${String(e)}` });
+        }
+        return;
+      }
+      case 'run_error': {
+        const done = this.pending.get(m.id);
+        this.pending.delete(m.id);
+        done?.({ ok: false, error: m.error });
+        return;
+      }
+    }
+  }
+}
