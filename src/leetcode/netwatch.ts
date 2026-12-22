@@ -3,12 +3,14 @@
 //
 //   POST /problems/<slug>/interpret_solution/  {data_input}  -> {interpret_id}
 //   POST /problems/<slug>/submit/                            -> {submission_id}
-//   GET  /submissions/detail/<id>/check/  (polled)            -> {state: "SUCCESS", ...}
+//   GET  /submissions/detail/<id>/check/     (polled)         -> {state: "SUCCESS", ...}
+//   GET  /submissions/detail/<id>/v2/check/  (Submit, seen 2026-12-22; states PENDING ->
+//        RUNNING_TESTS -> SUCCESS, same final shape)
 import type { RawJudge } from './judge';
 
 const RUN_URL = /\/problems\/[^/]+\/interpret_solution\/?(\?|$)/;
 const SUBMIT_URL = /\/problems\/[^/]+\/submit\/?(\?|$)/;
-const CHECK_URL = /\/submissions\/detail\/([^/]+)\/check\/?(\?|$)/;
+const CHECK_URL = /\/submissions\/detail\/([^/]+)\/(?:v\d+\/)?check\/?(\?|$)/;
 
 type FetchFn = typeof fetch;
 

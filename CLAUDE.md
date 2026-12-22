@@ -114,7 +114,9 @@ interface Trace {
 Real samples live in `tests/fixtures/judge/`; parsing is in `src/leetcode/judge.ts`.
 - Run: `POST /problems/<slug>/interpret_solution/` (body `data_input` = all cases, one
   line per param) → `interpret_id`. Submit: `POST /problems/<slug>/submit/` → `submission_id`.
-- Both poll `GET /submissions/detail/<id>/check/` until `state: "SUCCESS"`.
+- Both poll `GET /submissions/detail/<id>/check/` until `state: "SUCCESS"`. Submit may
+  instead poll `/submissions/detail/<id>/v2/check/` (states PENDING → RUNNING_TESTS →
+  SUCCESS, same final fields) — LeetCode serves both, so match either.
 - `status_code`: 10 Accepted, 11 Wrong Answer, 14 TLE, 15 Runtime Error.
 - Run quirk: a wrong answer still has `status_msg: "Accepted"`; use `correct_answer` /
   `compare_result` ("101" = case 2 failed). Run RE/TLE don't say which case failed.

@@ -147,6 +147,25 @@ describe('watchJudge (fetch observer)', () => {
     unwrap();
   });
 
+  it('handles the v2 check URL that Submit uses (real 4Sum response)', async () => {
+    const site = fakeSite([{ state: 'PENDING' }, { state: 'RUNNING_TESTS' }, fx('submit_wrong_answer_v2')]);
+    const seen: RawJudge[] = [];
+    const unwrap = watchJudge((r) => seen.push(r), site);
+    await site.fetch('/problems/4sum/submit/', { method: 'POST', body: '{}' });
+    for (let i = 0; i < 4; i++) await site.fetch('https://leetcode.com/submissions/detail/1000000001/v2/check/');
+    await settle();
+    expect(seen).toHaveLength(1);
+    expect(parseJudge(seen[0]!, 2)).toMatchObject({
+      source: 'submit',
+      verdict: 'Wrong Answer',
+      failingInput: '[0,0,0,5,-3,-4,1]\n-6',
+      output: '[[-4,-3,0,1],[-4,-3,0,1]]',
+      expected: '[[-4,-3,0,1]]',
+      traceable: true,
+    });
+    unwrap();
+  });
+
   it('never breaks the page when a response is not JSON', async () => {
     const target = { fetch: async (_i: RequestInfo | URL, _o?: RequestInit) => new Response('<html>oops</html>') };
     const unwrap = watchJudge(() => {}, target);
