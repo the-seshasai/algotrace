@@ -40,23 +40,45 @@ export default defineContentScript({
       void askBridge().then(sendResponse);
       return true; // async response
     });
+    // After the extension is reloaded, this script keeps running in tabs that weren't
+    // refreshed, but chrome.runtime is dead and calls throw "Extension context
+    // invalidated" synchronously. Detect that and detach quietly.
+    const alive = () => {
+      try {
+        return !!chrome.runtime?.id;
+      } catch {
+        return false;
+      }
+    };
+    const detach = () => {
+      window.removeEventListener('message', onJudge);
+      window.removeEventListener('keydown', onKey, true);
+    };
+
     // Forward Run/Submit results to the panel (if one is open).
-    window.addEventListener('message', (ev: MessageEvent) => {
+    const onJudge = (ev: MessageEvent) => {
       if (ev.source !== window || !isBridgeJudge(ev.data)) return;
+      if (!alive()) return detach();
       const push: JudgePush = { type: 'LCVD_JUDGE_RESULT', raw: ev.data.raw };
-      chrome.runtime.sendMessage(push).catch(() => {
-        /* no panel open */
-      });
-    });
-    window.addEventListener(
-      'keydown',
-      (e) => {
-        if (!isDockShortcut(e)) return;
-        e.preventDefault();
-        e.stopPropagation();
-        toggleDock(chrome.runtime.getURL('/sidepanel.html'));
-      },
-      true,
-    );
+      try {
+        chrome.runtime.sendMessage(push).catch(() => {
+          /* no panel open */
+        });
+      } catch {
+        detach();
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (!isDockShortcut(e)) return;
+      if (!alive()) {
+        detach();
+        return; // let the fresh script (after a refresh) handle it
+      }
+      e.preventDefault();
+      e.stopPropagation();
+      toggleDock(chrome.runtime.getURL('/sidepanel.html'));
+    };
+    window.addEventListener('message', onJudge);
+    window.addEventListener('keydown', onKey, true);
   },
 });
