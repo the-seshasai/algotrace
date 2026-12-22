@@ -9,13 +9,24 @@ export interface TraceJob {
   countBudget: number;
 }
 
-export type WorkerIn = { type: 'init' } | { type: 'run'; job: TraceJob };
+export type WorkerIn = { type: 'init' } | { type: 'run'; job: TraceJob } | { type: 'check'; id: number; exprs: string[] };
 
 export type WorkerOut =
   | { type: 'ready'; ms: number }
   | { type: 'init_error'; error: string }
   | { type: 'result'; id: number; traceJson: string; ms: number }
-  | { type: 'run_error'; id: number; error: string };
+  | { type: 'run_error'; id: number; error: string }
+  | { type: 'check_result'; id: number; json: string };
+
+export interface InvariantResult {
+  expr: string;
+  applicable: number; // steps where it could be evaluated
+  unknown: number; // steps skipped because a value was truncated
+  firstFalse: { step: number; line: number } | null;
+  firstError: { step: number; line: number; msg: string } | null;
+  compileError: string | null;
+}
+export type CheckOutcome = { ok: true; results: InvariantResult[]; steps: number } | { ok: false; error: string };
 
 export const DEFAULT_RECORD_BUDGET = 50_000;
 export const DEFAULT_COUNT_BUDGET = 5_000_000;

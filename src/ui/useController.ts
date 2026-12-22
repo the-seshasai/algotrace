@@ -255,6 +255,8 @@ export function useController() {
     loadJudgeCase,
     autoTrace,
     setAutoTrace,
+    client,
+    tabId: () => tabId.current,
     probe,
     startProbe,
     cancelProbe,

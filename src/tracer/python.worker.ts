@@ -1,5 +1,6 @@
 // Python tracer worker: loads the bundled Pyodide and runs harness.py.
 // Pyodide is served from the extension itself (public/pyodide); never a CDN.
+import checkerSource from './checker.py?raw';
 import harnessSource from './harness.py?raw';
 import type { WorkerIn, WorkerOut } from './protocol';
 
@@ -8,11 +9,19 @@ interface PyCallable {
 }
 interface Pyodide {
   runPython(code: string): unknown;
-  globals: { get(name: string): PyCallable };
+  globals: { get(name: string): PyCallable; set(name: string, value: unknown): void };
 }
 type LoadPyodide = (opts: { indexURL: string; stdout?: (s: string) => void; stderr?: (s: string) => void }) => Promise<Pyodide>;
 
 let runHarness: PyCallable | null = null;
+let runCheck: PyCallable | null = null;
+
+export const CHECKER_LOADER = `import types as _types
+_checker = _types.ModuleType('lcvd_checker')
+exec(_CHECKER_SRC, _checker.__dict__)
+_checker._TRACE_GETTER = lambda: LAST_TRACE
+check = _checker.check
+del _CHECKER_SRC`;
 let loading: Promise<void> | null = null;
 
 const post = (m: WorkerOut) => self.postMessage(m);
@@ -28,6 +37,11 @@ async function init(): Promise<void> {
   });
   py.runPython(harnessSource);
   runHarness = py.globals.get('run');
+  // The checker gets its own module namespace (its helpers must not shadow the
+  // harness's, e.g. both have a _build) and reads the harness's LAST_TRACE.
+  py.globals.set('_CHECKER_SRC', checkerSource);
+  py.runPython(CHECKER_LOADER);
+  runCheck = py.globals.get('check');
   post({ type: 'ready', ms: Math.round(performance.now() - t0) });
 }
 
@@ -44,6 +58,15 @@ self.onmessage = async (ev: MessageEvent<WorkerIn>) => {
   const msg = ev.data;
   if (msg.type === 'init') {
     await ensureInit().catch(() => undefined);
+    return;
+  }
+  if (msg.type === 'check') {
+    try {
+      await ensureInit();
+      post({ type: 'check_result', id: msg.id, json: runCheck!(JSON.stringify(msg.exprs)) as string });
+    } catch (e) {
+      post({ type: 'check_result', id: msg.id, json: JSON.stringify({ error: e instanceof Error ? e.message : String(e) }) });
+    }
     return;
   }
   const { job } = msg;

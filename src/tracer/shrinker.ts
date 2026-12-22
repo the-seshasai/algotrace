@@ -1,0 +1,119 @@
+// Runs your code and the reference side by side, and shrinks a failing input.
+// Orchestration only: candidates come from analysis/shrink.ts, comparison from
+// analysis/values.ts.
+import { inputSize, shrinkCandidates } from '../analysis/shrink';
+import { plainEqual, toPlain, type Plain } from '../analysis/values';
+import { toCallArgs } from '../input/manual';
+import { parseTestcase } from '../input/parse';
+import type { Constraints } from '../leetcode/constraints';
+import type { ProblemMeta } from '../shared/metadata';
+import type { Trace } from '../shared/trace';
+import type { ProbeRunner } from './probe';
+
+export type Outcome =
+  | { kind: 'differs'; user: Plain; ref: Plain }
+  | { kind: 'crash'; error: string; ref: Plain }
+  | { kind: 'same'; user: Plain }
+  | { kind: 'invalid'; why: string };
+
+export interface JudgeInput {
+  code: string;
+  reference: string;
+  meta: ProblemMeta;
+  unordered: boolean;
+}
+
+const BUDGET = 300_000;
+
+function resultOf(t: Trace): Plain {
+  return t.result ? toPlain(t.result, t.resultHeap ?? {}) : null;
+}
+
+function lastLine(s: string | undefined): string {
+  return (s ?? '').trim().split('\n').at(-1) ?? '';
+}
+
+export async function judgeOnce(runner: ProbeRunner, j: JudgeInput, testcase: string): Promise<Outcome> {
+  const params = j.meta.params ?? [];
+  const parsed = parseTestcase(params, testcase);
+  if (!parsed.ok) return { kind: 'invalid', why: parsed.error };
+  const args = toCallArgs(j.meta, parsed.value);
+  const opts = { methodName: j.meta.name!, args, recordBudget: 0, countBudget: BUDGET, timeoutMs: 10_000 };
+  const ref = await runner.run({ ...opts, code: j.reference });
+  if (!ref.ok) return { kind: 'invalid', why: `reference: ${ref.error}` };
+  if (ref.trace.status !== 'ok') {
+    return { kind: 'invalid', why: `reference ${ref.trace.status === 'exception' ? 'raised' : 'did not finish'}: ${lastLine(ref.trace.error)}` };
+  }
+  const refOut = resultOf(ref.trace);
+  const user = await runner.run({ ...opts, code: j.code });
+  if (!user.ok) return { kind: 'invalid', why: user.error };
+  if (user.trace.status === 'exception') return { kind: 'crash', error: lastLine(user.trace.error), ref: refOut };
+  if (user.trace.status !== 'ok') return { kind: 'invalid', why: 'your code did not finish within the budget' };
+  const out = resultOf(user.trace);
+  return plainEqual(out, refOut, { unordered: j.unordered }) ? { kind: 'same', user: out } : { kind: 'differs', user: out, ref: refOut };
+}
+
+export interface ShrinkProgress {
+  runs: number;
+  accepted: number;
+  size: number;
+  best: string;
+}
+
+export interface ShrinkResult {
+  start: Outcome;
+  best: string;
+  bestOutcome: Outcome;
+  runs: number;
+  accepted: number;
+  stopped: 'minimal' | 'runs' | 'time' | 'cancelled' | 'not_failing';
+}
+
+export interface ShrinkOptions extends JudgeInput {
+  constraints: Constraints;
+  input: string;
+  maxJudges?: number;
+  totalMs?: number;
+  onProgress?: (p: ShrinkProgress) => void;
+  isCancelled?: () => boolean;
+}
+
+export async function shrinkInput(runner: ProbeRunner, o: ShrinkOptions): Promise<ShrinkResult> {
+  const params = o.meta.params ?? [];
+  const norm = (tc: string) => tc.split('\n').filter((l) => l.trim() !== '').map((l) => l.trim());
+  const start = await judgeOnce(runner, o, o.input);
+  let runs = 1;
+  if (start.kind !== 'differs' && start.kind !== 'crash') {
+    return { start, best: o.input, bestOutcome: start, runs, accepted: 0, stopped: 'not_failing' };
+  }
+  const maxJudges = o.maxJudges ?? 150;
+  const deadline = Date.now() + (o.totalMs ?? 20_000);
+  let best = norm(o.input);
+  let bestOutcome: Outcome = start;
+  let accepted = 0;
+  const tried = new Set<string>([best.join('\n')]);
+
+  for (;;) {
+    let improved = false;
+    for (const cand of shrinkCandidates(params, best, o.constraints)) {
+      const key = cand.join('\n');
+      if (tried.has(key)) continue;
+      tried.add(key);
+      if (o.isCancelled?.()) return { start, best: best.join('\n'), bestOutcome, runs, accepted, stopped: 'cancelled' };
+      if (runs >= maxJudges) return { start, best: best.join('\n'), bestOutcome, runs, accepted, stopped: 'runs' };
+      if (Date.now() > deadline) return { start, best: best.join('\n'), bestOutcome, runs, accepted, stopped: 'time' };
+      const out = await judgeOnce(runner, o, key);
+      runs++;
+      if (out.kind === start.kind) {
+        best = cand;
+        bestOutcome = out;
+        accepted++;
+        improved = true;
+        o.onProgress?.({ runs, accepted, size: inputSize(best), best: key });
+        break; // restart candidates from the smaller input
+      }
+      if (runs % 10 === 0) o.onProgress?.({ runs, accepted, size: inputSize(best), best: best.join('\n') });
+    }
+    if (!improved) return { start, best: best.join('\n'), bestOutcome, runs, accepted, stopped: 'minimal' };
+  }
+}

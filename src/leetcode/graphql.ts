@@ -4,7 +4,7 @@
 
 import type { ProblemInfo, ProblemMeta } from '../shared/metadata';
 import { constraintItems } from './constraints';
-import { extractExamples } from './examples';
+import { describesAnyOrder, extractExamples } from './examples';
 
 const QUERY = `query questionData($titleSlug: String!) {
   question(titleSlug: $titleSlug) {
@@ -76,6 +76,7 @@ export async function fetchProblem(slug: string): Promise<ProblemInfo> {
     exampleTestcases: examples,
     examples: extractExamples(q.content),
     constraintItems: constraintItems(q.content),
+    anyOrder: describesAnyOrder(q.content),
   };
   cache.set(slug, info);
   return info;

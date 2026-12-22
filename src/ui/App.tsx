@@ -5,6 +5,8 @@ import { CallStack } from './CallStack';
 import { CodeView } from './CodeView';
 import { JudgeBanner } from './JudgeBanner';
 import { SpeedTab } from './SpeedTab';
+import { CheckTab } from './CheckTab';
+import { useCheckTools } from './useCheckTools';
 import { heatLevels } from '../analysis/hotLines';
 import { layoutCallTree } from './layout/callTreeLayout';
 import { layoutLinkedLists } from './layout/listLayout';
@@ -17,7 +19,7 @@ import { ValueTree } from './ValueTree';
 import { RecursionTreeView } from './viz/RecursionTreeView';
 import { StructurePanel } from './viz/StructurePanel';
 
-type Tab = 'structures' | 'variables' | 'recursion' | 'speed';
+type Tab = 'structures' | 'variables' | 'recursion' | 'speed' | 'check';
 
 export function App() {
   const c = useController();
@@ -25,6 +27,9 @@ export function App() {
   const pb = usePlayback(steps.length, c.step, c.setStep);
   const [tab, setTab] = useState<Tab>('structures');
   const [frameSel, setFrameSel] = useState<number | null>(null);
+  const tools = useCheckTools(c);
+  const [marking, setMarking] = useState<{ name: string; value: string } | null>(null);
+  useEffect(() => setMarking(null), [c.step]);
 
   const listSlots = useMemo(() => layoutLinkedLists(c.trace?.steps ?? []), [c.trace]);
   const recTree = useMemo(() => buildRecursionTree(c.trace?.steps ?? []), [c.trace]);
@@ -143,12 +148,53 @@ export function App() {
                 <button role="tab" aria-selected={tab === 'speed'} onClick={() => setTab('speed')}>
                   Speed{c.trace.status === 'step_limit' && <span className="bad"> ●</span>}
                 </button>
+                <button role="tab" aria-selected={tab === 'check'} onClick={() => setTab('check')}>
+                  Check{tools.markers.length > 0 && <span className="muted"> ({tools.markers.length})</span>}
+                </button>
                 <span className="tab-frame muted">{frame && `in ${frame.func}()`}</span>
               </nav>
               <div className="tab-body">
                 {tab === 'structures' && <StructurePanel step={cur} prev={prev} frameIdx={frameIdx} listSlots={listSlots} />}
                 {tab === 'variables' && frame && (
-                  <ValueTree vars={frameLocals(frame.locals, cur.heap)} heap={cur.heap} changed={changedVars} flashKey={cur.i} />
+                  <>
+                    <ValueTree
+                      vars={frameLocals(frame.locals, cur.heap)}
+                      heap={cur.heap}
+                      changed={changedVars}
+                      flashKey={cur.i}
+                      onMark={(name) => setMarking({ name, value: '' })}
+                    />
+                    {marking && (
+                      <form
+                        className="mark-form"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          if (!marking.value.trim()) return;
+                          tools.addMarker(c.step, frame, marking.name, marking.value.trim());
+                          setMarking(null);
+                        }}
+                      >
+                        <label>
+                          At step {c.step + 1}, I expected <code>{marking.name}</code> ={' '}
+                          <input
+                            autoFocus
+                            value={marking.value}
+                            onChange={(e) => setMarking({ ...marking, value: e.target.value })}
+                            placeholder="e.g. 5, [1, 2], 'ab', None"
+                            aria-label={`Expected value of ${marking.name}`}
+                          />
+                        </label>
+                        <button type="submit" className="primary">Add marker</button>
+                        <button type="button" onClick={() => setMarking(null)}>Cancel</button>
+                      </form>
+                    )}
+                    {tools.markers.length > 0 && (
+                      <div className="muted small">
+                        {tools.markers.length} marker(s) set. Check them on the{' '}
+                        <button className="link" onClick={() => setTab('check')}>Check tab</button>.
+                      </div>
+                    )}
+                  </>
                 )}
                 {tab === 'recursion' && hasRecursion && (
                   <RecursionTreeView
@@ -158,6 +204,15 @@ export function App() {
                     onJump={(i) => {
                       pb.setPlaying(false);
                       c.setStep(i);
+                    }}
+                  />
+                )}
+                {tab === 'check' && (
+                  <CheckTab
+                    t={tools}
+                    onJumpToStep={(i) => {
+                      pb.setPlaying(false);
+                      c.setStep(Math.max(0, Math.min(steps.length - 1, i)));
                     }}
                   />
                 )}

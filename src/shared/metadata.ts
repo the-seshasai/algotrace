@@ -20,5 +20,6 @@ export interface ProblemInfo {
   meta: ProblemMeta | null;
   exampleTestcases: string[]; // each: params joined by "\n"
   examples: { input: string; output: string }[]; // as written in the description (order may differ from exampleTestcases)
-  constraintItems: string[]; // the Constraints list as text (<sup> written as ^)
+  constraintItems: string[];
+  anyOrder: boolean; // description says the answer may be in any order // the Constraints list as text (<sup> written as ^)
 }

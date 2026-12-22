@@ -106,3 +106,8 @@ export function expectedFor(examples: DescribedExample[], paramNames: string[], 
   }
   return undefined;
 }
+
+/** "You may return the answer in any order." — answers can be compared unordered. */
+export function describesAnyOrder(contentHtml: string | null | undefined): boolean {
+  return !!contentHtml && /\bin any order\b/i.test(descriptionText(contentHtml));
+}

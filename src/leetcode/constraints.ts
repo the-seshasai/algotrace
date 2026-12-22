@@ -11,6 +11,8 @@ import type { MetaParam } from '../shared/metadata';
 export interface Constraints {
   /** param name -> max size (length, node count, or grid side) */
   sizes: Record<string, number>;
+  /** param name -> min size (e.g. 2 for "2 <= nums.length") */
+  minSizes: Record<string, number>;
   /** param name -> [min, max] of the value (scalars) or of its elements (arrays, nodes) */
   values: Record<string, [number, number]>;
   /** integer param -> collection param whose length bounds it (e.g. k <= nums.length) */
@@ -63,7 +65,7 @@ export function evalNumber(text: string): number | null {
 }
 
 export function parseConstraints(items: string[], params: MetaParam[]): Constraints {
-  const out: Constraints = { sizes: {}, values: {}, boundedBy: {}, items };
+  const out: Constraints = { sizes: {}, minSizes: {}, values: {}, boundedBy: {}, items };
   const names = new Set(params.map((p) => p.name));
   const nodeParams = params.filter((p) => /^(ListNode|TreeNode|Node)(\[\])?$/.test(p.type)).map((p) => p.name);
   const alias = new Map<string, string>(); // m -> grid
@@ -76,8 +78,12 @@ export function parseConstraints(items: string[], params: MetaParam[]): Constrai
     }
     const range = /number of nodes[^[]*\[\s*([^,\]]+)\s*,\s*([^\]]+)\]/i.exec(raw);
     if (range) {
+      const lo = evalNumber(range[1]!);
       const hi = evalNumber(range[2]!);
-      if (hi !== null) for (const p of nodeParams) out.sizes[p] = hi;
+      for (const p of nodeParams) {
+        if (hi !== null) out.sizes[p] = hi;
+        if (lo !== null) out.minSizes[p] = lo;
+      }
       continue;
     }
     // Chains: a <= x <= y <= b (also with <).
@@ -93,12 +99,14 @@ export function parseConstraints(items: string[], params: MetaParam[]): Constrai
         const elem = /^(\w+)\[\w+\](\[\w+\])?$/.exec(one);
         if (len && names.has(len[1]!)) {
           if (hi !== null) out.sizes[len[1]!] = hi;
+          if (lo !== null && !len[2]) out.minSizes[len[1]!] = lo;
         } else if (elem && names.has(elem[1]!)) {
           if (lo !== null && hi !== null) out.values[elem[1]!] = [lo, hi];
         } else if (/^Node\.val$/.test(one)) {
           if (lo !== null && hi !== null) for (const p of nodeParams) out.values[p] = [lo, hi];
         } else if (alias.has(one)) {
           if (hi !== null) out.sizes[alias.get(one)!] = Math.max(out.sizes[alias.get(one)!] ?? 0, hi);
+          if (lo !== null) out.minSizes[alias.get(one)!] = Math.max(out.minSizes[alias.get(one)!] ?? 0, lo);
         } else if (names.has(one)) {
           if (lo !== null && hi !== null) out.values[one] = [lo, hi];
           // "k <= nums.length": bounded by a collection's length

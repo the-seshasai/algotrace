@@ -111,6 +111,10 @@ interface Trace {
   That is the infinite-loop signal. Hashing starts once a line ran 1,000 times and stops
   for a line once one state repeated 1,000 times (so `count` caps at 1,000; hashing every
   run made stuck loops ~10x slower to trace).
+- Invariants are analysis, not tracing: `checker.py` rebuilds each recorded step's locals
+  from the snapshot (copies, aliasing kept) and `eval`s the user's expressions. The harness
+  only keeps `LAST_TRACE`. Load the checker in its OWN module namespace — sharing globals
+  with harness.py silently replaced the harness's `_build`.
 - Speed numbers: Pyodide + tracer counts ~1M lines/s (recordBudget 0), ~0.6M/s while
   recording. Speed verdicts use line runs, not wall time (≤1e7 ok, ≤1e8 risky).
 
