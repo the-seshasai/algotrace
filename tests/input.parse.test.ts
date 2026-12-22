@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseArg, parseTestcase, parseType, typeToString } from '../src/input/parse';
-import { extractExpectedOutputs } from '../src/leetcode/examples';
+import { describedInputToTestcase, expectedFor, extractExamples, extractExpectedOutputs } from '../src/leetcode/examples';
 import { toTraceLanguage } from '../src/leetcode/language';
 import { slugFromPath } from '../src/leetcode/slug';
 
@@ -134,5 +134,49 @@ describe('toTraceLanguage', () => {
     expect(toTraceLanguage('javascript')).toBe('javascript');
     expect(toTraceLanguage('rust')).toBeNull();
     expect(toTraceLanguage(null)).toBeNull();
+  });
+});
+
+describe('expected outputs are matched to inputs by content, not position', () => {
+  // Real structure of Count and Say's description (leetcode.com, 2026-12-22). Its
+  // exampleTestcaseList is ["1","4"], the reverse of the description's order.
+  const COUNT_AND_SAY =
+    '<p><strong class="example">Example 1:</strong></p>\n<div class="example-block">\n' +
+    '<p><strong>Input:</strong> <span class="example-io">n = 4</span></p>\n\n' +
+    '<p><strong>Output:</strong> <span class="example-io">&quot;1211&quot;</span></p>\n\n' +
+    '<p><strong>Explanation:</strong></p>\n<pre>\ncountAndSay(1) = &quot;1&quot;\ncountAndSay(4) = RLE of &quot;21&quot; = &quot;1211&quot;\n</pre>\n</div>\n' +
+    '<p><strong class="example">Example 2:</strong></p>\n<div class="example-block">\n' +
+    '<p><strong>Input:</strong> <span class="example-io">n = 1</span></p>\n\n' +
+    '<p><strong>Output:</strong> <span class="example-io">&quot;1&quot;</span></p>\n</div>';
+
+  it('Count and Say: input 4 -> "1211", input 1 -> "1" (the reported bug)', () => {
+    const ex = extractExamples(COUNT_AND_SAY);
+    expect(ex).toEqual([
+      { input: 'n = 4', output: '"1211"' },
+      { input: 'n = 1', output: '"1"' },
+    ]);
+    expect(expectedFor(ex, ['n'], '4')).toBe('"1211"');
+    expect(expectedFor(ex, ['n'], '1')).toBe('"1"');
+    expect(expectedFor(ex, ['n'], '5')).toBeUndefined(); // not an example: show nothing, never a wrong value
+  });
+
+  it('multi-parameter inputs, spacing differences, classic <pre> format', () => {
+    const html =
+      '<pre><strong>Input:</strong> nums = [2, 7, 11, 15], target = 9\n<strong>Output:</strong> [0,1]\n</pre>' +
+      '<pre><strong>Input:</strong> nums = [3,2,4], target = 6\n<strong>Output:</strong> [1,2]</pre>';
+    const ex = extractExamples(html);
+    expect(expectedFor(ex, ['nums', 'target'], '[3,2,4]\n6')).toBe('[1,2]');
+    expect(expectedFor(ex, ['nums', 'target'], '[2,7,11,15]\n9')).toBe('[0,1]');
+  });
+
+  it('turns described inputs into test cases', () => {
+    expect(describedInputToTestcase('head = [3,2,0,-4], pos = 1', ['head', 'pos'])).toBe('[3,2,0,-4]\n1');
+    expect(describedInputToTestcase('s = "a, b = c", k = 2', ['s', 'k'])).toBe('"a, b = c"\n2');
+    expect(describedInputToTestcase('[1,2,3]', ['nums'])).toBe('[1,2,3]');
+    expect(describedInputToTestcase('x = 1', ['nums', 'target'])).toBeNull();
+  });
+
+  it('an Explanation line with "Output:"-like text before any Input is ignored', () => {
+    expect(extractExamples('<p>Output: nothing</p><pre>Input: n = 2\nOutput: 1</pre>')).toEqual([{ input: 'n = 2', output: '1' }]);
   });
 });

@@ -9,6 +9,7 @@ import type { Trace } from '../shared/trace';
 import { TracerClient } from '../tracer/client';
 import { runProbe, type ProbeProgress, type ProbeResult } from '../tracer/probe';
 import { parseConstraints } from '../leetcode/constraints';
+import { expectedFor } from '../leetcode/examples';
 import { getPageContext } from './pageClient';
 
 export type RunState =
@@ -214,14 +215,15 @@ export function useController() {
     return () => chrome.runtime.onMessage.removeListener(listener);
   }, []);
 
-  const exampleExpected = ctx?.problem?.expectedOutputs[exampleIdx];
-  const inputIsExample = input === (ctx?.problem?.exampleTestcases[exampleIdx] ?? null);
+  // Matched by content, not position: the description's example order can differ from
+  // exampleTestcaseList (e.g. Count and Say).
+  const exampleExpected = ctx?.problem
+    ? expectedFor(ctx.problem.examples, ctx.problem.meta?.params?.map((p) => p.name) ?? [], input)
+    : undefined;
   const expected =
     expectedOverride && expectedOverride.input === input
       ? expectedOverride.expected
-      : inputIsExample
-        ? exampleExpected
-        : undefined;
+      : exampleExpected;
   const expectedSource: 'leetcode' | 'example' | null =
     expectedOverride && expectedOverride.input === input && expected !== undefined
       ? 'leetcode'
