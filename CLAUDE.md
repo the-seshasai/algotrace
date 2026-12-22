@@ -60,7 +60,7 @@ type Value =
   | { ref: string };                         // pointer to a heap object
 
 type HeapObj =
-  | { t: "list" | "tuple" | "set"; items: Value[] }
+  | { t: "list" | "tuple" | "set" | "deque"; items: Value[] }   // deque: front = items[0]
   | { t: "dict"; entries: [Value, Value][] }
   | { t: "ListNode" | "TreeNode" | "Node" | string; fields: Record<string, Value> }
   | { t: "truncated"; size: number };       // big containers are cut off
@@ -81,7 +81,7 @@ interface Step {
 }
 
 interface Trace {
-  version: 1;
+  version: 2;                     // v2: added "deque" heap objects
   language: "python" | "javascript" | "java" | "cpp";
   status: "ok" | "exception" | "step_limit" | "killed";
   result?: Value;                 // the method's return value

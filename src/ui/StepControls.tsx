@@ -1,10 +1,15 @@
 import { useEffect } from 'react';
 import type { Step } from '../shared/trace';
+import { SPEEDS } from './usePlayback';
 
 interface Props {
   steps: Step[];
   step: number;
   setStep: (i: number) => void;
+  playing: boolean;
+  onTogglePlay: () => void;
+  speed: number;
+  setSpeed: (s: number) => void;
 }
 
 const EVENT_TEXT: Record<Step['event'], string> = {
@@ -14,14 +19,15 @@ const EVENT_TEXT: Record<Step['event'], string> = {
   exception: 'exception at line',
 };
 
-export function StepControls({ steps, step, setStep }: Props) {
+export function StepControls({ steps, step, setStep, playing, onTogglePlay, speed, setSpeed }: Props) {
   const last = steps.length - 1;
   const cur = steps[step];
   const go = (i: number) => setStep(Math.max(0, Math.min(last, i)));
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement | null)?.tagName === 'TEXTAREA') return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'TEXTAREA' || tag === 'INPUT' || tag === 'SELECT') return;
       if (e.key === 'ArrowRight') go(step + 1);
       if (e.key === 'ArrowLeft') go(step - 1);
     };
@@ -30,26 +36,30 @@ export function StepControls({ steps, step, setStep }: Props) {
   });
 
   if (!cur) return null;
-  const what = cur.event === 'line' || cur.event === 'exception' ? `${EVENT_TEXT[cur.event]} ${cur.line}` : `${EVENT_TEXT[cur.event]} ${cur.func}()`;
+  const what =
+    cur.event === 'line' || cur.event === 'exception'
+      ? `${EVENT_TEXT[cur.event]} ${cur.line}`
+      : `${EVENT_TEXT[cur.event]} ${cur.func}()`;
   return (
     <div className="steps">
       <div className="step-buttons">
-        <button onClick={() => go(0)} disabled={step === 0} title="First step">⏮</button>
-        <button onClick={() => go(step - 1)} disabled={step === 0} title="Previous (←)">◀ Prev</button>
-        <button onClick={() => go(step + 1)} disabled={step === last} title="Next (→)">Next ▶</button>
-        <button onClick={() => go(last)} disabled={step === last} title="Last step">⏭</button>
+        <button onClick={() => go(0)} disabled={step === 0} title="First step" aria-label="First step">⏮</button>
+        <button onClick={() => go(step - 1)} disabled={step === 0} title="Previous (←)" aria-label="Previous">◀</button>
+        <button className="play" onClick={onTogglePlay} title="Play / pause (Space)" aria-label={playing ? 'Pause' : 'Play'}>
+          {playing ? '⏸' : '▶'}
+        </button>
+        <button onClick={() => go(step + 1)} disabled={step === last} title="Next (→)" aria-label="Next">▶|</button>
+        <button onClick={() => go(last)} disabled={step === last} title="Last step" aria-label="Last step">⏭</button>
+        <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))} aria-label="Speed" title="Steps per second">
+          {SPEEDS.map((s) => (
+            <option key={s} value={s}>{s}×/s</option>
+          ))}
+        </select>
         <span className="step-label">
           Step {step + 1} / {steps.length} · {what}
         </span>
       </div>
-      <input
-        type="range"
-        min={0}
-        max={last}
-        value={step}
-        onChange={(e) => go(Number(e.target.value))}
-        aria-label="Step"
-      />
+      <input type="range" min={0} max={last} value={step} onChange={(e) => go(Number(e.target.value))} aria-label="Step" />
     </div>
   );
 }

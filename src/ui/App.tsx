@@ -1,35 +1,48 @@
-import { useEffect, useState } from 'react';
-import { isRef, type Value } from '../shared/trace';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { diffSteps } from '../analysis/diff';
+import { buildRecursionTree } from '../analysis/recursion';
 import { CallStack } from './CallStack';
-import type { Heap } from './format';
 import { CodeView } from './CodeView';
+import { layoutCallTree } from './layout/callTreeLayout';
+import { layoutLinkedLists } from './layout/listLayout';
+import { frameLocals } from './locals';
 import { ResultPanel } from './ResultPanel';
 import { StepControls } from './StepControls';
 import { useController } from './useController';
+import { usePlayback } from './usePlayback';
 import { ValueTree } from './ValueTree';
+import { RecursionTreeView } from './viz/RecursionTreeView';
+import { StructurePanel } from './viz/StructurePanel';
 
-/** Hide `self` when it's a field-less Solution instance (pure noise). */
-function visibleLocals(locals: Record<string, Value>, heap: Heap): Record<string, Value> {
-  const self = locals.self;
-  if (!self || !isRef(self)) return locals;
-  const obj = heap[self.ref];
-  if (!obj || !('fields' in obj) || Object.keys(obj.fields).length > 0) return locals;
-  const { self: _hidden, ...rest } = locals;
-  return rest;
-}
+type Tab = 'structures' | 'variables' | 'recursion';
 
 export function App() {
   const c = useController();
+  const steps = c.trace?.steps ?? [];
+  const pb = usePlayback(steps.length, c.step, c.setStep);
+  const [tab, setTab] = useState<Tab>('structures');
   const [frameSel, setFrameSel] = useState<number | null>(null);
-  const cur = c.trace?.steps[c.step];
+
+  const listSlots = useMemo(() => layoutLinkedLists(c.trace?.steps ?? []), [c.trace]);
+  const recTree = useMemo(() => buildRecursionTree(c.trace?.steps ?? []), [c.trace]);
+  const recLayout = useMemo(() => layoutCallTree(recTree), [recTree]);
+  const hasRecursion = recTree.nodes.size > 1;
+
+  const cur = steps[c.step];
+  const prev = c.step > 0 ? steps[c.step - 1] : undefined;
   useEffect(() => setFrameSel(null), [c.step]); // follow the innermost frame by default
+  useEffect(() => {
+    if (tab === 'recursion' && !hasRecursion) setTab('structures');
+  }, [tab, hasRecursion]);
   const frameIdx = frameSel ?? (cur ? cur.stack.length - 1 : 0);
   const frame = cur?.stack[frameIdx];
   const problem = c.ctx?.problem;
   const busy = c.run.kind === 'running' || c.run.kind === 'loading_page';
+  const changedVars = cur && frame ? diffSteps(prev, cur, frame.frameId).changedLocals : undefined;
+  const animStyle = { '--anim-ms': `${pb.animMs}ms` } as CSSProperties;
 
   return (
-    <div className="app">
+    <div className="app" style={animStyle}>
       <header>
         <h1>{problem?.title ?? 'LeetCode Visual Debugger'}</h1>
         <span className={`py ${c.pyStatus.ok === false ? 'bad' : c.pyStatus.ok ? 'ok' : 'muted'}`}>{c.pyStatus.info}</span>
@@ -52,9 +65,7 @@ export function App() {
               </select>
             )}
           </label>
-          <span className="muted">
-            {problem?.meta?.params?.map((p) => `${p.name}: ${p.type}`).join(' · ')}
-          </span>
+          <span className="muted">{problem?.meta?.params?.map((p) => `${p.name}: ${p.type}`).join(' · ')}</span>
         </div>
         <textarea
           value={c.input}
@@ -76,30 +87,61 @@ export function App() {
       {c.trace && (
         <>
           <ResultPanel trace={c.trace} expected={c.expected} ms={c.runMs} />
-          {c.trace.steps.length > 0 ? (
+          {cur ? (
             <>
-              <StepControls steps={c.trace.steps} step={c.step} setStep={c.setStep} />
-              <div className="panes">
-                <CodeView code={c.tracedCode} line={cur?.line ?? null} />
-                <div className="side">
-                  <h2>Variables {frame && <span className="muted">in {frame.func}()</span>}</h2>
-                  {frame && cur && <ValueTree vars={visibleLocals(frame.locals, cur.heap)} heap={cur.heap} />}
-                  {cur?.event === 'return' && cur.returnValue && (
-                    <>
-                      <h2>Returning</h2>
-                      <ValueTree vars={{ [`${cur.func}()`]: cur.returnValue }} heap={cur.heap} />
-                    </>
-                  )}
-                  {cur?.exception && <div className="banner bad">{cur.exception}</div>}
-                  {cur?.stdout && (
-                    <>
-                      <h2>Printed</h2>
-                      <pre className="stdout">{cur.stdout}</pre>
-                    </>
-                  )}
-                  <h2>Call stack</h2>
-                  {cur && <CallStack stack={cur.stack} selected={frameIdx} onSelect={setFrameSel} />}
+              <StepControls
+                steps={steps}
+                step={c.step}
+                setStep={(i) => {
+                  pb.setPlaying(false);
+                  c.setStep(i);
+                }}
+                playing={pb.playing}
+                onTogglePlay={pb.toggle}
+                speed={pb.speed}
+                setSpeed={pb.setSpeed}
+              />
+              <CodeView code={c.tracedCode} line={cur.line} />
+              {cur.exception && <div className="banner bad">{cur.exception}</div>}
+              {cur.event === 'return' && cur.returnValue && (
+                <div className="banner">
+                  <ValueTree vars={{ [`${cur.func}() returns`]: cur.returnValue }} heap={cur.heap} />
                 </div>
+              )}
+              <nav className="tabs" role="tablist">
+                <button role="tab" aria-selected={tab === 'structures'} onClick={() => setTab('structures')}>Structures</button>
+                <button role="tab" aria-selected={tab === 'variables'} onClick={() => setTab('variables')}>Variables</button>
+                {hasRecursion && (
+                  <button role="tab" aria-selected={tab === 'recursion'} onClick={() => setTab('recursion')}>
+                    Recursion <span className="muted">({recTree.nodes.size} calls)</span>
+                  </button>
+                )}
+                <span className="tab-frame muted">{frame && `in ${frame.func}()`}</span>
+              </nav>
+              <div className="tab-body">
+                {tab === 'structures' && <StructurePanel step={cur} prev={prev} frameIdx={frameIdx} listSlots={listSlots} />}
+                {tab === 'variables' && frame && (
+                  <ValueTree vars={frameLocals(frame.locals, cur.heap)} heap={cur.heap} changed={changedVars} flashKey={cur.i} />
+                )}
+                {tab === 'recursion' && hasRecursion && (
+                  <RecursionTreeView
+                    tree={recTree}
+                    layout={recLayout}
+                    step={cur}
+                    onJump={(i) => {
+                      pb.setPlaying(false);
+                      c.setStep(i);
+                    }}
+                  />
+                )}
+                {cur.stdout && (
+                  <>
+                    <h2>Printed</h2>
+                    <pre className="stdout">{cur.stdout}</pre>
+                  </>
+                )}
+                <h2>Call stack</h2>
+                <CallStack stack={cur.stack} selected={frameIdx} onSelect={setFrameSel} tree={recTree} />
               </div>
             </>
           ) : (

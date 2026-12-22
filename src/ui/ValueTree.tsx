@@ -14,26 +14,27 @@ interface NodeProps {
   value: Value;
   heap: Heap;
   path: string[]; // refs on the way down, for cycle detection
-  defaultOpen?: boolean;
+  changed?: boolean;
+  flashKey?: number;
 }
 
-function ValueNode({ name, value, heap, path, defaultOpen = false }: NodeProps) {
-  const [open, setOpen] = useState(defaultOpen);
+function ValueNode({ name, value, heap, path, changed, flashKey }: NodeProps) {
+  const [open, setOpen] = useState(false);
   const obj = isRef(value) ? heap[value.ref] : undefined;
   const kids = obj ? children(obj) : [];
   const cyclic = isRef(value) && path.includes(value.ref);
   const expandable = kids.length > 0 && !cyclic;
-  const typeTag = obj ? <span className="type">{obj.t}</span> : null;
   return (
     <li>
       <span
-        className={expandable ? 'vt-row clickable' : 'vt-row'}
+        key={changed ? flashKey : undefined}
+        className={`vt-row${expandable ? ' clickable' : ''}${changed ? ' flash' : ''}`}
         onClick={() => expandable && setOpen(!open)}
       >
         <span className="caret">{expandable ? (open ? '▾' : '▸') : ' '}</span>
         <span className="vname">{name}</span>
         <span className="eq">=</span>
-        {typeTag}
+        {obj && <span className="type">{obj.t}</span>}
         <span className="vval">{cyclic ? '↺ (cycle)' : preview(value, heap)}</span>
       </span>
       {open && expandable && (
@@ -47,13 +48,20 @@ function ValueNode({ name, value, heap, path, defaultOpen = false }: NodeProps) 
   );
 }
 
-export function ValueTree({ vars, heap }: { vars: Record<string, Value>; heap: Heap }) {
+interface Props {
+  vars: Record<string, Value>;
+  heap: Heap;
+  changed?: Set<string>;
+  flashKey?: number;
+}
+
+export function ValueTree({ vars, heap, changed, flashKey }: Props) {
   const entries = Object.entries(vars);
   if (entries.length === 0) return <div className="muted">No variables yet.</div>;
   return (
     <ul className="vt root">
       {entries.map(([k, v]) => (
-        <ValueNode key={k} name={k} value={v} heap={heap} path={[]} />
+        <ValueNode key={k} name={k} value={v} heap={heap} path={[]} changed={changed?.has(k)} flashKey={flashKey} />
       ))}
     </ul>
   );

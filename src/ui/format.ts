@@ -1,7 +1,8 @@
 // Pure helpers to turn trace Values into text. No React here.
+import { hasEntries, hasFields, hasItems, type Heap } from '../shared/heap';
 import { isRef, type HeapObj, type PrimValue, type Value } from '../shared/trace';
 
-export type Heap = Record<string, HeapObj>;
+export type { Heap };
 
 export function primText(p: PrimValue): string {
   switch (p.t) {
@@ -16,16 +17,6 @@ export function primText(p: PrimValue): string {
   }
 }
 
-function hasFields(o: HeapObj): o is { t: string; fields: Record<string, Value> } {
-  return 'fields' in o;
-}
-function hasItems(o: HeapObj): o is { t: 'list' | 'tuple' | 'set'; items: Value[] } {
-  return 'items' in o;
-}
-function hasEntries(o: HeapObj): o is { t: 'dict'; entries: [Value, Value][] } {
-  return 'entries' in o;
-}
-
 /** Short one-line Python-ish preview, e.g. `[2, 7, 11]`, `{2: 0}`, `ListNode(1) → 2 → 3`. */
 export function preview(v: Value, heap: Heap, depth = 0, seen: Set<string> = new Set()): string {
   if (!isRef(v)) return primText(v);
@@ -37,7 +28,10 @@ export function preview(v: Value, heap: Heap, depth = 0, seen: Set<string> = new
   if (o.t === 'truncated' && 'size' in o) return `<${o.size} items, truncated>`;
   if (hasItems(o)) {
     const inner = o.items.map((x) => preview(x, heap, depth + 1, seen)).join(', ');
-    return o.t === 'tuple' ? `(${inner})` : o.t === 'set' ? `{${inner}}` : `[${inner}]`;
+    if (o.t === 'tuple') return `(${inner})`;
+    if (o.t === 'set') return `{${inner}}`;
+    if (o.t === 'deque') return `deque([${inner}])`;
+    return `[${inner}]`;
   }
   if (hasEntries(o)) {
     return `{${o.entries.map(([k, x]) => `${preview(k, heap, depth + 1, seen)}: ${preview(x, heap, depth + 1, seen)}`).join(', ')}}`;

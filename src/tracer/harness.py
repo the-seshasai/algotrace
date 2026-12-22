@@ -1,7 +1,7 @@
 """
 LeetCode Visual Debugger: Python tracer harness.
 
-The tracer ONLY records (see CLAUDE.md). It emits a Trace (version 1) as a JSON string.
+The tracer ONLY records (see CLAUDE.md). It emits a Trace (version 2) as a JSON string.
 Entry point: run(code, method, args_json, record_budget, count_budget) -> str
 
 Runs in Pyodide (in a Web Worker) and also under plain CPython for tests.
@@ -161,7 +161,12 @@ class _Heap:
             n = len(v)
             if n > MAX_ITEMS:
                 return {"t": "truncated", "size": n}
-            t = "tuple" if isinstance(v, tuple) else "set" if isinstance(v, (set, frozenset)) else "list"
+            t = (
+                "tuple" if isinstance(v, tuple)
+                else "set" if isinstance(v, (set, frozenset))
+                else "deque" if type(v).__name__ == "deque"
+                else "list"
+            )
             items = v
             if t == "set":
                 try:
@@ -350,7 +355,7 @@ def _solution_traceback(exc):
 
 def run(code, method, args_json, record_budget=50000, count_budget=5000000):
     trace = {
-        "version": 1,
+        "version": 2,
         "language": "python",
         "status": "ok",
         "steps": [],

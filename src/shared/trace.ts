@@ -5,7 +5,7 @@ export type RefValue = { ref: string };
 export type Value = PrimValue | RefValue;
 
 export type HeapObj =
-  | { t: 'list' | 'tuple' | 'set'; items: Value[] }
+  | { t: 'list' | 'tuple' | 'set' | 'deque'; items: Value[] } // deque: front = items[0]
   | { t: 'dict'; entries: [Value, Value][] }
   | { t: 'truncated'; size: number }
   | { t: string; fields: Record<string, Value> }; // ListNode, TreeNode, Node, user classes
@@ -36,7 +36,7 @@ export type TraceStatus = 'ok' | 'exception' | 'step_limit' | 'killed';
 export type Language = 'python' | 'javascript' | 'java' | 'cpp';
 
 export interface Trace {
-  version: 1;
+  version: 2; // v2: added "deque" heap objects
   language: Language;
   status: TraceStatus;
   result?: Value;
