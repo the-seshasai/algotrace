@@ -19,3 +19,6 @@ npm run build      # -> dist/chrome-mv3
 3. **Load unpacked** → choose `dist/chrome-mv3`.
 4. Open a problem on leetcode.com (reload the tab if it was already open), pick
    **Python3**, then click the extension's toolbar icon to open the side panel.
+
+Tip: **Alt+Shift+D** on a LeetCode problem page docks the panel inside the page
+(press again or click × to close).

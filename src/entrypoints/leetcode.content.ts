@@ -1,4 +1,5 @@
-// Isolated-world relay: side panel <-> page bridge. No logic here.
+// Isolated-world relay: side panel <-> page bridge. Also toggles the in-page dock.
+import { isDockShortcut, toggleDock } from '../dock/dock';
 import {
   CS_SOURCE,
   isBridgeResponse,
@@ -37,5 +38,15 @@ export default defineContentScript({
       void askBridge().then(sendResponse);
       return true; // async response
     });
+    window.addEventListener(
+      'keydown',
+      (e) => {
+        if (!isDockShortcut(e)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        toggleDock(chrome.runtime.getURL('/sidepanel.html'));
+      },
+      true,
+    );
   },
 });

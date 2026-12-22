@@ -10,6 +10,8 @@ export default defineConfig({
     permissions: ['sidePanel', 'tabs'],
     host_permissions: ['https://leetcode.com/*'],
     action: { default_title: 'Open LeetCode Visual Debugger' },
+    // Lets Alt+Shift+D dock the panel inside LeetCode pages (see src/dock/dock.ts).
+    web_accessible_resources: [{ resources: ['sidepanel.html'], matches: ['https://leetcode.com/*'] }],
     content_security_policy: {
       extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'",
     },
