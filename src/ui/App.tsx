@@ -4,6 +4,8 @@ import { buildRecursionTree } from '../analysis/recursion';
 import { CallStack } from './CallStack';
 import { CodeView } from './CodeView';
 import { JudgeBanner } from './JudgeBanner';
+import { SpeedTab } from './SpeedTab';
+import { heatLevels } from '../analysis/hotLines';
 import { layoutCallTree } from './layout/callTreeLayout';
 import { layoutLinkedLists } from './layout/listLayout';
 import { frameLocals } from './locals';
@@ -15,7 +17,7 @@ import { ValueTree } from './ValueTree';
 import { RecursionTreeView } from './viz/RecursionTreeView';
 import { StructurePanel } from './viz/StructurePanel';
 
-type Tab = 'structures' | 'variables' | 'recursion';
+type Tab = 'structures' | 'variables' | 'recursion' | 'speed';
 
 export function App() {
   const c = useController();
@@ -28,6 +30,17 @@ export function App() {
   const recTree = useMemo(() => buildRecursionTree(c.trace?.steps ?? []), [c.trace]);
   const recLayout = useMemo(() => layoutCallTree(recTree), [recTree]);
   const hasRecursion = recTree.nodes.size > 1;
+  const heat = useMemo(() => (c.trace ? heatLevels(c.trace) : undefined), [c.trace]);
+  useEffect(() => {
+    if (c.speedFocus > 0) setTab('speed');
+  }, [c.speedFocus]);
+  const jumpToLine = (line: number) => {
+    const i = steps.findIndex((s) => s.line === line && s.event === 'line');
+    if (i >= 0) {
+      pb.setPlaying(false);
+      c.setStep(i);
+    }
+  };
 
   const cur = steps[c.step];
   const prev = c.step > 0 ? steps[c.step - 1] : undefined;
@@ -112,7 +125,7 @@ export function App() {
                 speed={pb.speed}
                 setSpeed={pb.setSpeed}
               />
-              <CodeView code={c.tracedCode} line={cur.line} />
+              <CodeView code={c.tracedCode} line={cur.line} heat={tab === 'speed' ? heat : undefined} />
               {cur.exception && <div className="banner bad">{cur.exception}</div>}
               {cur.event === 'return' && cur.returnValue && (
                 <div className="banner">
@@ -127,6 +140,9 @@ export function App() {
                     Recursion <span className="muted">({recTree.nodes.size} calls)</span>
                   </button>
                 )}
+                <button role="tab" aria-selected={tab === 'speed'} onClick={() => setTab('speed')}>
+                  Speed{c.trace.status === 'step_limit' && <span className="bad"> ●</span>}
+                </button>
                 <span className="tab-frame muted">{frame && `in ${frame.func}()`}</span>
               </nav>
               <div className="tab-body">
@@ -145,6 +161,16 @@ export function App() {
                     }}
                   />
                 )}
+                {tab === 'speed' && (
+                  <SpeedTab
+                    trace={c.trace}
+                    code={c.tracedCode}
+                    probe={c.probe}
+                    onStartProbe={() => void c.startProbe()}
+                    onCancelProbe={c.cancelProbe}
+                    onJumpToLine={jumpToLine}
+                  />
+                )}
                 {cur.stdout && (
                   <>
                     <h2>Printed</h2>
@@ -159,6 +185,19 @@ export function App() {
             <div className="muted">No steps recorded.</div>
           )}
         </>
+      )}
+      {!c.trace && c.probe.kind !== 'idle' && (
+        <section>
+          <h2>Speed</h2>
+          <SpeedTab
+            trace={null}
+            code={c.probe.kind === 'error' ? '' : c.probe.code}
+            probe={c.probe}
+            onStartProbe={() => void c.startProbe()}
+            onCancelProbe={c.cancelProbe}
+            onJumpToLine={() => {}}
+          />
+        </section>
       )}
     </div>
   );

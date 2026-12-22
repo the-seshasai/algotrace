@@ -20,4 +20,5 @@ export interface ProblemInfo {
   meta: ProblemMeta | null;
   exampleTestcases: string[]; // each: params joined by "\n"
   expectedOutputs: string[]; // best-effort, from the description; may be empty
+  constraintItems: string[]; // the Constraints list as text (<sup> written as ^)
 }

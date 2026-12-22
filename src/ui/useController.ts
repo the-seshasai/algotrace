@@ -7,12 +7,20 @@ import { toTraceLanguage } from '../leetcode/language';
 import { isJudgePush, type PageContext } from '../shared/messages';
 import type { Trace } from '../shared/trace';
 import { TracerClient } from '../tracer/client';
+import { runProbe, type ProbeProgress, type ProbeResult } from '../tracer/probe';
+import { parseConstraints } from '../leetcode/constraints';
 import { getPageContext } from './pageClient';
 
 export type RunState =
   | { kind: 'idle' }
   | { kind: 'loading_page' }
   | { kind: 'running' }
+  | { kind: 'error'; message: string };
+
+export type ProbeState =
+  | { kind: 'idle' }
+  | { kind: 'running'; progress: ProbeProgress; code: string }
+  | { kind: 'done'; result: ProbeResult; code: string; constraintsFound: boolean }
   | { kind: 'error'; message: string };
 
 export function useController() {
@@ -33,6 +41,13 @@ export function useController() {
   const lastSlug = useRef<string | null>(null);
   const tabId = useRef<number | null>(null);
   const [judge, setJudge] = useState<JudgeResult | null>(null);
+  // Complexity probe (its own worker, so it never blocks normal traces).
+  const [probe, setProbe] = useState<ProbeState>({ kind: 'idle' });
+  const probeClient = useRef<TracerClient | null>(null);
+  const probeCancelled = useRef(false);
+  /** Bumped whenever something slow happened; the UI opens the Speed tab. */
+  const [speedFocus, setSpeedFocus] = useState(0);
+  const startProbeRef = useRef<() => void>(() => {});
   const [expectedOverride, setExpectedOverride] = useState<{ input: string; expected?: string } | null>(null);
   const [autoTrace, setAutoTraceState] = useState(() => localStorage.getItem('lcvd.autoTrace') !== 'off');
   const setAutoTrace = useCallback((on: boolean) => {
@@ -106,8 +121,19 @@ export function useController() {
 
     setRun({ kind: 'running' });
     const out = await client.run({ code: c.code, methodName: meta.name, args: toCallArgs(meta, parsed.value) });
-    if (!out.ok) return setRun({ kind: 'error', message: out.error });
+    if (!out.ok) {
+      setRun({ kind: 'error', message: out.error });
+      if (out.killed) {
+        setSpeedFocus((x) => x + 1);
+        startProbeRef.current();
+      }
+      return;
+    }
     setTrace(out.trace);
+    if (out.trace.status === 'step_limit') {
+      setSpeedFocus((x) => x + 1);
+      startProbeRef.current();
+    }
     setTracedCode(c.code);
     setRunMs(out.ms);
     setStep(0);
@@ -115,6 +141,42 @@ export function useController() {
   }, [client, input, refresh]);
 
   const stop = useCallback(() => client.kill(), [client]);
+
+  const cancelProbe = useCallback(() => {
+    probeCancelled.current = true;
+    probeClient.current?.kill();
+    probeClient.current = null;
+  }, []);
+
+  const startProbe = useCallback(async () => {
+    if (probe.kind === 'running') return;
+    const c = await refresh();
+    const meta = c?.problem?.meta;
+    if (!c?.code || !meta?.name || !meta.params) {
+      return setProbe({ kind: 'error', message: 'Need the code and problem metadata to estimate complexity.' });
+    }
+    const constraints = parseConstraints(c.problem?.constraintItems ?? [], meta.params);
+    probeCancelled.current = false;
+    probeClient.current ??= new TracerClient();
+    const pc = probeClient.current;
+    setProbe({ kind: 'running', progress: { points: [], current: null }, code: c.code });
+    try {
+      const result = await runProbe(pc, {
+        code: c.code,
+        meta,
+        constraints,
+        onProgress: (progress) => setProbe({ kind: 'running', progress, code: c.code! }),
+        isCancelled: () => probeCancelled.current,
+      });
+      setProbe({ kind: 'done', result, code: c.code, constraintsFound: constraints.items.length > 0 });
+    } catch (e) {
+      setProbe({ kind: 'error', message: e instanceof Error ? e.message : String(e) });
+    } finally {
+      pc.kill(); // free the second Pyodide
+      if (probeClient.current === pc) probeClient.current = null;
+    }
+  }, [probe.kind, refresh]);
+  startProbeRef.current = () => void startProbe();
 
   /** Put one of the judged cases in the input box (with LeetCode's expected output) and trace it. */
   const loadJudgeCase = useCallback(
@@ -136,6 +198,10 @@ export function useController() {
       const result = parseJudge(raw, c?.problem?.meta?.params?.length ?? 0);
       setJudge(result);
       if (result.traceable && result.failingIndex !== null) loadJudgeCase(result, result.failingIndex, autoTrace);
+      if (result.verdict === 'Time Limit Exceeded') {
+        setSpeedFocus((x) => x + 1);
+        startProbeRef.current();
+      }
     })();
   };
   useEffect(() => {
@@ -187,5 +253,9 @@ export function useController() {
     loadJudgeCase,
     autoTrace,
     setAutoTrace,
+    probe,
+    startProbe,
+    cancelProbe,
+    speedFocus,
   };
 }

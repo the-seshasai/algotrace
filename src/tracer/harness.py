@@ -20,6 +20,8 @@ MAX_STR = 1000             # long strings are cut to this many characters
 LOOP_HOT_LINE = 1000       # start hashing loop state once a line has run this often
 LOOP_REPEAT_MIN = 100      # report a (line, state) seen at least this many times
 LOOP_MAX_STATES = 10000    # stop hashing a line after this many distinct states
+LOOP_CONFIRMED = 1000      # stop hashing a line once one state repeated this often (it's stuck;
+                           # hashing every run made infinite loops ~10x slower to trace)
 CALL_KEY_ARG_LEN = 60
 
 PRELUDE = '''
@@ -257,7 +259,7 @@ class _Tracer:
         self.line_counts = {}
         self.call_counts = {}
         self.loop_states = {}    # line -> {state: count}
-        self.loop_full = set()   # lines that hit LOOP_MAX_STATES
+        self.loop_full = set()   # lines no longer hashed (too many states, or confirmed stuck)
 
     # -- sys.settrace entry ---------------------------------------------------
     def global_trace(self, frame, event, arg):
@@ -308,6 +310,8 @@ class _Tracer:
         states = self.loop_states.setdefault(ln, {})
         if state in states:
             states[state] += 1
+            if states[state] >= LOOP_CONFIRMED:
+                self.loop_full.add(ln)
         elif len(states) >= LOOP_MAX_STATES:
             self.loop_full.add(ln)
         else:

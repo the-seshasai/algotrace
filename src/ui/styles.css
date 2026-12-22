@@ -138,3 +138,34 @@ svg .call.dup rect { stroke: var(--bad); stroke-width: 2px; }
 .case-chip.pass { color: var(--ok); }
 .case-chip.fail { color: var(--bad); }
 .case-chip.current { border-color: var(--accent); font-weight: 600; }
+
+/* ---- Phase 4: speed ---- */
+.code-line.heat-1 { box-shadow: inset 4px 0 0 rgba(255, 140, 0, .25); }
+.code-line.heat-2 { box-shadow: inset 4px 0 0 rgba(255, 140, 0, .45); background: rgba(255, 140, 0, .05); }
+.code-line.heat-3 { box-shadow: inset 4px 0 0 rgba(255, 110, 0, .65); background: rgba(255, 120, 0, .10); }
+.code-line.heat-4 { box-shadow: inset 4px 0 0 rgba(240, 70, 0, .85); background: rgba(240, 80, 0, .16); }
+.code-line.heat-5 { box-shadow: inset 4px 0 0 rgb(220, 40, 0); background: rgba(220, 40, 0, .24); }
+.code-line.active { background: var(--hl); }
+.speed { display: flex; flex-direction: column; gap: 6px; }
+.findings { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.finding { padding: 6px 8px; border: 1px solid var(--border); border-left-width: 4px; border-radius: 6px; background: var(--panel); }
+.finding.sev-high { border-left-color: var(--bad); }
+.finding.sev-high strong { color: var(--bad); }
+.finding.sev-medium { border-left-color: var(--warn); }
+.finding.sev-info { border-left-color: var(--accent); }
+button.link { border: none; background: none; color: var(--accent); padding: 0; font-size: 12px; text-decoration: underline; }
+.small { font-size: 11px; }
+.speed-chart { display: block; }
+.speed-chart .probe-line { fill: none; stroke: var(--accent); stroke-width: 1.5px; }
+.speed-chart .probe-proj { stroke: var(--accent); stroke-dasharray: 4 3; opacity: .7; }
+.speed-chart .pt { fill: var(--accent); }
+.speed-chart .pt.capped { fill: none; stroke: var(--bad); stroke-width: 1.5px; }
+.speed-chart .lim-warn { stroke: var(--warn); stroke-dasharray: 2 3; }
+.speed-chart .lim-bad { stroke: var(--bad); stroke-dasharray: 2 3; }
+.speed-chart .axis { font-size: 10px; fill: var(--muted); }
+table.hot { border-collapse: collapse; font-size: 12px; width: 100%; }
+table.hot tr { cursor: pointer; }
+table.hot td { padding: 1px 4px; }
+table.hot td.ln, table.hot td.num { text-align: right; color: var(--muted); white-space: nowrap; }
+td.hot-bar { width: 30%; }
+td.hot-bar span { display: block; height: 8px; background: rgb(230, 90, 0); border-radius: 2px; }

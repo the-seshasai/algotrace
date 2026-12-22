@@ -108,7 +108,11 @@ interface Trace {
 - Instantiate `Solution()` and call the method named in metaData with the built args.
 - For loop-state repeats: at each line event, hash (line, serialized locals of the
   current frame); if the same hash repeats more than N times in a row-cycle, record it.
-  That is the infinite-loop signal.
+  That is the infinite-loop signal. Hashing starts once a line ran 1,000 times and stops
+  for a line once one state repeated 1,000 times (so `count` caps at 1,000; hashing every
+  run made stuck loops ~10x slower to trace).
+- Speed numbers: Pyodide + tracer counts ~1M lines/s (recordBudget 0), ~0.6M/s while
+  recording. Speed verdicts use line runs, not wall time (≤1e7 ok, ≤1e8 risky).
 
 ## LeetCode endpoints (confirmed on the live site, 2026-12-22)
 Real samples live in `tests/fixtures/judge/`; parsing is in `src/leetcode/judge.ts`.

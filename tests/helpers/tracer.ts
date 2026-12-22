@@ -38,3 +38,9 @@ export const fixture = (f: string) => readFileSync(join(root, 'tests', 'fixtures
 
 /** Joins lines so test code reads like a Python file. */
 export const py = (...lines: string[]) => lines.join('\n') + '\n';
+
+/** Runs harness.py with already-built ArgSpecs (what TracerClient.run does in the browser). */
+export async function runSpecs(code: string, method: string, argsJson: string, rb: number, cb: number): Promise<Trace> {
+  const run = await harness();
+  return JSON.parse(run(code, method, argsJson, rb, cb)) as Trace;
+}

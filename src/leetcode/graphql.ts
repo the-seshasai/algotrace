@@ -3,6 +3,7 @@
 // and cached per slug.
 
 import type { ProblemInfo, ProblemMeta } from '../shared/metadata';
+import { constraintItems } from './constraints';
 import { extractExpectedOutputs } from './examples';
 
 const QUERY = `query questionData($titleSlug: String!) {
@@ -74,6 +75,7 @@ export async function fetchProblem(slug: string): Promise<ProblemInfo> {
     meta: parseMeta(q.metaData),
     exampleTestcases: examples,
     expectedOutputs: extractExpectedOutputs(q.content),
+    constraintItems: constraintItems(q.content),
   };
   cache.set(slug, info);
   return info;
