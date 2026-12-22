@@ -1,4 +1,5 @@
 import type { ProblemInfo } from './metadata';
+import type { RawJudge } from '../leetcode/judge';
 
 // ---- side panel <-> content script (chrome.runtime / chrome.tabs messaging) ----
 
@@ -44,4 +45,27 @@ export function isBridgeRequest(m: unknown): m is BridgeRequest {
 export function isBridgeResponse(m: unknown): m is BridgeResponse {
   const x = m as Partial<BridgeResponse> | null;
   return !!x && x.source === BRIDGE_SOURCE && typeof x.id === 'string' && typeof x.context === 'object';
+}
+
+// ---- Run/Submit results: page bridge -> content script -> panel (pushed, not requested) ----
+
+export interface BridgeJudgeEvent {
+  source: typeof BRIDGE_SOURCE;
+  type: 'JUDGE';
+  raw: RawJudge;
+}
+
+export interface JudgePush {
+  type: 'LCVD_JUDGE_RESULT';
+  raw: RawJudge;
+}
+
+export function isBridgeJudge(m: unknown): m is BridgeJudgeEvent {
+  const x = m as Partial<BridgeJudgeEvent> | null;
+  return !!x && x.source === BRIDGE_SOURCE && x.type === 'JUDGE' && typeof x.raw === 'object' && x.raw !== null;
+}
+
+export function isJudgePush(m: unknown): m is JudgePush {
+  const x = m as Partial<JudgePush> | null;
+  return !!x && x.type === 'LCVD_JUDGE_RESULT' && typeof x.raw === 'object' && x.raw !== null;
 }

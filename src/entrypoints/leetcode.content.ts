@@ -2,8 +2,10 @@
 import { isDockShortcut, toggleDock } from '../dock/dock';
 import {
   CS_SOURCE,
+  isBridgeJudge,
   isBridgeResponse,
   isGetContextRequest,
+  type JudgePush,
   type BridgeRequest,
   type GetContextResponse,
 } from '../shared/messages';
@@ -37,6 +39,14 @@ export default defineContentScript({
       if (!isGetContextRequest(msg)) return false;
       void askBridge().then(sendResponse);
       return true; // async response
+    });
+    // Forward Run/Submit results to the panel (if one is open).
+    window.addEventListener('message', (ev: MessageEvent) => {
+      if (ev.source !== window || !isBridgeJudge(ev.data)) return;
+      const push: JudgePush = { type: 'LCVD_JUDGE_RESULT', raw: ev.data.raw };
+      chrome.runtime.sendMessage(push).catch(() => {
+        /* no panel open */
+      });
     });
     window.addEventListener(
       'keydown',

@@ -1,6 +1,8 @@
-// MAIN-world bridge: has access to window.monaco and same-origin fetch, but no chrome.* APIs.
+// MAIN-world bridge: has access to window.monaco, same-origin fetch and LeetCode's own
+// fetch calls, but no chrome.* APIs.
 import { readPageContext } from '../leetcode/context';
-import { BRIDGE_SOURCE, isBridgeRequest, type BridgeResponse } from '../shared/messages';
+import { watchJudge } from '../leetcode/netwatch';
+import { BRIDGE_SOURCE, isBridgeRequest, type BridgeJudgeEvent, type BridgeResponse } from '../shared/messages';
 
 export default defineContentScript({
   matches: ['https://leetcode.com/problems/*'],
@@ -14,6 +16,11 @@ export default defineContentScript({
         const msg: BridgeResponse = { source: BRIDGE_SOURCE, id, context };
         window.postMessage(msg, location.origin);
       });
+    });
+    // Report Run/Submit results the user triggers (observe only).
+    watchJudge((raw) => {
+      const msg: BridgeJudgeEvent = { source: BRIDGE_SOURCE, type: 'JUDGE', raw };
+      window.postMessage(msg, location.origin);
     });
   },
 });

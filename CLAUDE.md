@@ -110,6 +110,17 @@ interface Trace {
   current frame); if the same hash repeats more than N times in a row-cycle, record it.
   That is the infinite-loop signal.
 
+## LeetCode endpoints (confirmed on the live site, 2026-12-22)
+Real samples live in `tests/fixtures/judge/`; parsing is in `src/leetcode/judge.ts`.
+- Run: `POST /problems/<slug>/interpret_solution/` (body `data_input` = all cases, one
+  line per param) → `interpret_id`. Submit: `POST /problems/<slug>/submit/` → `submission_id`.
+- Both poll `GET /submissions/detail/<id>/check/` until `state: "SUCCESS"`.
+- `status_code`: 10 Accepted, 11 Wrong Answer, 14 TLE, 15 Runtime Error.
+- Run quirk: a wrong answer still has `status_msg: "Accepted"`; use `correct_answer` /
+  `compare_result` ("101" = case 2 failed). Run RE/TLE don't say which case failed.
+- Submit failures carry `last_testcase`, `code_output`, `expected_output`.
+- "Manual" problems (e.g. 141) list driver-only params like `pos` in metaData.
+
 ## UI principles
 - The user's problem is "my idea is right but I can't see where the code disagrees
   with it". Favor clarity over completeness.

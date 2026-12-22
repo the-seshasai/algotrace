@@ -4,6 +4,7 @@ import { sameOutput, toLeetCode } from './format';
 interface Props {
   trace: Trace;
   expected?: string;
+  expectedSource?: 'leetcode' | 'example' | null;
   ms: number | null;
 }
 
@@ -14,7 +15,7 @@ const STATUS_TEXT: Record<Trace['status'], string> = {
   killed: 'Stopped (killed)',
 };
 
-export function ResultPanel({ trace, expected, ms }: Props) {
+export function ResultPanel({ trace, expected, expectedSource, ms }: Props) {
   const output = trace.result ? toLeetCode(trace.result, trace.resultHeap ?? {}) : null;
   const verdict = output !== null && expected !== undefined ? sameOutput(output, expected) : null;
   const recordedAll = trace.steps.length >= trace.totalLineEvents;
@@ -38,7 +39,9 @@ export function ResultPanel({ trace, expected, ms }: Props) {
             <div>
               Expected: <code>{expected}</code>{' '}
               {verdict ? <span className="ok">✓ matches</span> : <span className="bad">✗ differs</span>}
-              <span className="muted"> (from the problem's example; order may not matter)</span>
+              <span className="muted">
+                {expectedSource === 'leetcode' ? ' (from LeetCode)' : " (from the problem's example; order may not matter)"}
+              </span>
             </div>
           )}
         </div>

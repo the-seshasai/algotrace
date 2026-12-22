@@ -1,0 +1,43 @@
+{
+  "_note": "Real request/response shapes captured on leetcode.com 2026-12-22 (Two Sum, Python3). Code omitted.",
+  "run_request": {
+    "url": "/problems/two-sum/interpret_solution/",
+    "method": "POST",
+    "body": {
+      "lang": "python3",
+      "question_id": "1",
+      "typed_code": "<code>",
+      "data_input": "[2,7,11,15]\n9\n[3,2,4]\n6\n[3,3]\n6"
+    }
+  },
+  "run_response": {
+    "interpret_id": "runcode_0000000001.0_AAAAAAAAAA",
+    "test_case": "[2,7,11,15]\n9\n[3,2,4]\n6\n[3,3]\n6"
+  },
+  "submit_request": {
+    "url": "/problems/two-sum/submit/",
+    "method": "POST",
+    "body": {
+      "lang": "python3",
+      "question_id": "1",
+      "typed_code": "<code>",
+      "solve_session_id": "<uuid>",
+      "solve_session_started_at": 0,
+      "solve_elapsed_ms": 0,
+      "solve_rule_version": 3
+    }
+  },
+  "submit_response": {
+    "submission_id": 1000000001
+  },
+  "check": {
+    "url": "/submissions/detail/<interpret_id or submission_id>/check/",
+    "method": "GET",
+    "polled_states": [
+      "PENDING",
+      "STARTED",
+      "SUCCESS"
+    ],
+    "final_state": "SUCCESS"
+  }
+}

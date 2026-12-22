@@ -3,6 +3,7 @@ import { diffSteps } from '../analysis/diff';
 import { buildRecursionTree } from '../analysis/recursion';
 import { CallStack } from './CallStack';
 import { CodeView } from './CodeView';
+import { JudgeBanner } from './JudgeBanner';
 import { layoutCallTree } from './layout/callTreeLayout';
 import { layoutLinkedLists } from './layout/listLayout';
 import { frameLocals } from './locals';
@@ -53,6 +54,16 @@ export function App() {
         <div key={e} className="banner bad">{e}</div>
       ))}
 
+      {c.judge && (
+        <JudgeBanner
+          result={c.judge}
+          onTraceCase={(i) => c.loadJudgeCase(c.judge!, i, true)}
+          onDismiss={c.dismissJudge}
+          autoTrace={c.autoTrace}
+          setAutoTrace={c.setAutoTrace}
+        />
+      )}
+
       <section className="input">
         <div className="row">
           <label>
@@ -86,7 +97,7 @@ export function App() {
 
       {c.trace && (
         <>
-          <ResultPanel trace={c.trace} expected={c.expected} ms={c.runMs} />
+          <ResultPanel trace={c.trace} expected={c.expected} expectedSource={c.expectedSource} ms={c.runMs} />
           {cur ? (
             <>
               <StepControls

@@ -125,3 +125,16 @@ svg .call.done rect { opacity: .7; }
 svg .call.on-stack rect { fill: var(--stack); }
 svg .call.active rect { fill: var(--cur); stroke: var(--accent); stroke-width: 2px; }
 svg .call.dup rect { stroke: var(--bad); stroke-width: 2px; }
+
+/* ---- Phase 3: judge banner ---- */
+.judge { padding: 8px; border: 1px solid var(--border); border-left-width: 4px; border-radius: 6px; background: var(--panel);
+  display: flex; flex-direction: column; gap: 6px; }
+.judge-bad { border-left-color: var(--bad); }
+.judge-bad strong { color: var(--bad); }
+.judge-ok { border-left-color: var(--ok); }
+.judge-ok strong { color: var(--ok); }
+.judge-x { margin-left: auto; border: none; background: transparent; font-size: 16px; padding: 0 4px; }
+.case-chip { font-size: 12px; padding: 1px 8px; }
+.case-chip.pass { color: var(--ok); }
+.case-chip.fail { color: var(--bad); }
+.case-chip.current { border-color: var(--accent); font-weight: 600; }

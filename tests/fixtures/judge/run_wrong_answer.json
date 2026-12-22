@@ -1,0 +1,57 @@
+{
+  "status_code": 10,
+  "lang": "python3",
+  "run_success": true,
+  "status_runtime": "0 ms",
+  "memory": 19320000,
+  "display_runtime": "0",
+  "code_answer": [
+    "[0,2]",
+    "[1,3]",
+    "[0,2]",
+    ""
+  ],
+  "code_output": [],
+  "std_output_list": [
+    "",
+    "",
+    "",
+    ""
+  ],
+  "elapsed_time": 70,
+  "task_finish_time": 1797975163220,
+  "task_name": "judger.runcodetask.RunCode",
+  "expected_status_code": 10,
+  "expected_lang": "cpp",
+  "expected_run_success": true,
+  "expected_status_runtime": "2",
+  "expected_memory": 8236000,
+  "expected_display_runtime": "0",
+  "expected_code_answer": [
+    "[0,1]",
+    "[1,2]",
+    "[0,1]",
+    ""
+  ],
+  "expected_code_output": [],
+  "expected_std_output_list": [
+    "",
+    "",
+    "",
+    ""
+  ],
+  "expected_elapsed_time": 14,
+  "expected_task_finish_time": 1797973183529,
+  "expected_task_name": "judger.interprettask.Interpret",
+  "correct_answer": false,
+  "compare_result": "000",
+  "total_correct": 0,
+  "total_testcases": 3,
+  "runtime_percentile": null,
+  "status_memory": "19.3 MB",
+  "memory_percentile": null,
+  "pretty_lang": "Python3",
+  "submission_id": "runcode_0000000001.0_AAAAAAAAAA",
+  "status_msg": "Accepted",
+  "state": "SUCCESS"
+}

@@ -2,8 +2,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toCallArgs } from '../input/manual';
 import { parseTestcase } from '../input/parse';
+import { parseJudge, type JudgeResult, type RawJudge } from '../leetcode/judge';
 import { toTraceLanguage } from '../leetcode/language';
-import type { PageContext } from '../shared/messages';
+import { isJudgePush, type PageContext } from '../shared/messages';
 import type { Trace } from '../shared/trace';
 import { TracerClient } from '../tracer/client';
 import { getPageContext } from './pageClient';
@@ -30,6 +31,14 @@ export function useController() {
   const [runMs, setRunMs] = useState<number | null>(null);
   const [step, setStep] = useState(0);
   const lastSlug = useRef<string | null>(null);
+  const tabId = useRef<number | null>(null);
+  const [judge, setJudge] = useState<JudgeResult | null>(null);
+  const [expectedOverride, setExpectedOverride] = useState<{ input: string; expected?: string } | null>(null);
+  const [autoTrace, setAutoTraceState] = useState(() => localStorage.getItem('lcvd.autoTrace') !== 'off');
+  const setAutoTrace = useCallback((on: boolean) => {
+    localStorage.setItem('lcvd.autoTrace', on ? 'on' : 'off');
+    setAutoTraceState(on);
+  }, []);
 
   useEffect(() => {
     client.onReady((ok, info) => setPyStatus({ ok, info }));
@@ -46,6 +55,7 @@ export function useController() {
       return null;
     }
     setPageError(null);
+    tabId.current = res.tabId ?? null;
     setCtx(res.context);
     const slug = res.context.problem?.titleSlug ?? null;
     if (slug !== lastSlug.current) {
@@ -54,6 +64,7 @@ export function useController() {
       setExampleIdx(0);
       setInput(res.context.problem?.exampleTestcases[0] ?? '');
       setTrace(null);
+      setJudge(null);
     }
     return res.context;
   }, []);
@@ -70,8 +81,9 @@ export function useController() {
     [ctx],
   );
 
-  const startTrace = useCallback(async () => {
+  const startTrace = useCallback(async (inputOverride?: string) => {
     const c = await refresh(); // always trace the code currently in the editor
+    const testcase = inputOverride ?? input;
     if (!c) return;
     if (!c.code) return setRun({ kind: 'error', message: c.errors.join(' ') || 'No code found.' });
     if (c.language && toTraceLanguage(c.language) !== 'python') {
@@ -89,7 +101,7 @@ export function useController() {
           : 'Problem metadata is missing; cannot tell which method to call.',
       });
     }
-    const parsed = parseTestcase(meta.params, input);
+    const parsed = parseTestcase(meta.params, testcase);
     if (!parsed.ok) return setRun({ kind: 'error', message: parsed.error });
 
     setRun({ kind: 'running' });
@@ -104,8 +116,52 @@ export function useController() {
 
   const stop = useCallback(() => client.kill(), [client]);
 
-  const expected = ctx?.problem?.expectedOutputs[exampleIdx];
+  /** Put one of the judged cases in the input box (with LeetCode's expected output) and trace it. */
+  const loadJudgeCase = useCallback(
+    (result: JudgeResult, i: number, traceNow: boolean) => {
+      const c = result.cases[i];
+      if (!c) return;
+      setInput(c.input);
+      setExpectedOverride({ input: c.input, expected: c.expected });
+      if (traceNow) void startTrace(c.input);
+    },
+    [startTrace],
+  );
+
+  // Run/Submit results pushed from the LeetCode tab.
+  const onJudge = useRef<(raw: RawJudge) => void>(() => {});
+  onJudge.current = (raw) => {
+    void (async () => {
+      const c = await refresh();
+      const result = parseJudge(raw, c?.problem?.meta?.params?.length ?? 0);
+      setJudge(result);
+      if (result.traceable && result.failingIndex !== null) loadJudgeCase(result, result.failingIndex, autoTrace);
+    })();
+  };
+  useEffect(() => {
+    const listener = (msg: unknown, sender: chrome.runtime.MessageSender) => {
+      if (!isJudgePush(msg)) return;
+      if (tabId.current !== null && sender.tab?.id !== tabId.current) return; // another tab's result
+      onJudge.current(msg.raw);
+    };
+    chrome.runtime.onMessage.addListener(listener);
+    return () => chrome.runtime.onMessage.removeListener(listener);
+  }, []);
+
+  const exampleExpected = ctx?.problem?.expectedOutputs[exampleIdx];
   const inputIsExample = input === (ctx?.problem?.exampleTestcases[exampleIdx] ?? null);
+  const expected =
+    expectedOverride && expectedOverride.input === input
+      ? expectedOverride.expected
+      : inputIsExample
+        ? exampleExpected
+        : undefined;
+  const expectedSource: 'leetcode' | 'example' | null =
+    expectedOverride && expectedOverride.input === input && expected !== undefined
+      ? 'leetcode'
+      : expected !== undefined
+        ? 'example'
+        : null;
 
   return {
     pyStatus,
@@ -124,6 +180,12 @@ export function useController() {
     startTrace,
     stop,
     refresh,
-    expected: inputIsExample ? expected : undefined,
+    expected,
+    expectedSource,
+    judge,
+    dismissJudge: () => setJudge(null),
+    loadJudgeCase,
+    autoTrace,
+    setAutoTrace,
   };
 }

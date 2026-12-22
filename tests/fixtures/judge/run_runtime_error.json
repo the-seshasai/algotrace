@@ -1,0 +1,50 @@
+{
+  "status_code": 15,
+  "lang": "python3",
+  "run_success": false,
+  "runtime_error": "Line 5: ZeroDivisionError: division by zero",
+  "full_runtime_error": "ZeroDivisionError: division by zero\n           ~~^^~~~~~~~~\n    d[x] = i // (i - 1)\nLine 5 in twoSum (Solution.py)\n    ret = Solution().twoSum(param_1, param_2)\nLine 37 in _driver (Solution.py)\n    ~~~~~~~^^\n    _driver()\nLine 52 in <module> (Solution.py)",
+  "status_runtime": "N/A",
+  "memory": 19396000,
+  "code_answer": [],
+  "code_output": [],
+  "std_output_list": [
+    ""
+  ],
+  "elapsed_time": 86,
+  "task_finish_time": 1797975183357,
+  "task_name": "judger.runcodetask.RunCode",
+  "expected_status_code": 10,
+  "expected_lang": "cpp",
+  "expected_run_success": true,
+  "expected_status_runtime": "2",
+  "expected_memory": 8236000,
+  "expected_display_runtime": "0",
+  "expected_code_answer": [
+    "[0,1]",
+    "[1,2]",
+    "[0,1]",
+    ""
+  ],
+  "expected_code_output": [],
+  "expected_std_output_list": [
+    "",
+    "",
+    "",
+    ""
+  ],
+  "expected_elapsed_time": 14,
+  "expected_task_finish_time": 1797973183529,
+  "expected_task_name": "judger.interprettask.Interpret",
+  "correct_answer": false,
+  "compare_result": "000",
+  "total_correct": 0,
+  "total_testcases": 3,
+  "runtime_percentile": null,
+  "status_memory": "N/A",
+  "memory_percentile": null,
+  "pretty_lang": "Python3",
+  "submission_id": "runcode_0000000002.0_BBBBBBBBBB",
+  "status_msg": "Runtime Error",
+  "state": "SUCCESS"
+}
