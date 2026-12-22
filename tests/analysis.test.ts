@@ -163,7 +163,7 @@ describe('with real traces', () => {
     expect(roots).toHaveLength(1);
     const lay = layoutTrees(heap);
     const byVal = new Map(
-      [...lay.pos.entries()].map(([r, p]) => [((heap[r] as { fields: { val: { v: number } } }).fields.val.v), p]),
+      [...lay.pos.entries()].map(([r, p]) => [((heap[r] as unknown as { fields: { val: { v: number } } }).fields.val.v), p]),
     );
     expect(byVal.get(9)).toEqual({ x: 0, y: 1 });
     expect(byVal.get(3)).toEqual({ x: 1, y: 0 });

@@ -67,7 +67,24 @@ class _StepLimit(BaseException):
 # Building LeetCode arguments from {name, type, raw}
 # ---------------------------------------------------------------------------
 
-def _build(t, v, ns):
+def _check_arity(fn, n):
+    """Clear error instead of a TypeError when the input lines don't match the method."""
+    import inspect
+    try:
+        params = list(inspect.signature(fn).parameters.values())
+    except (TypeError, ValueError):
+        return
+    if any(p.kind in (p.VAR_POSITIONAL, p.VAR_KEYWORD) for p in params):
+        return
+    required = sum(1 for p in params if p.default is p.empty)
+    if not (required <= n <= len(params)):
+        raise LookupError(
+            "`%s` takes %d argument(s) but the input has %d line(s). "
+            "This problem may use a custom input format." % (fn.__name__, len(params), n)
+        )
+
+
+def _build(t, v, ns, cycle_pos=None):
     kind = t["kind"]
     if kind == "prim":
         if t["name"] == "double" and v is not None:
@@ -77,10 +94,12 @@ def _build(t, v, ns):
         return [_build(t["of"], x, ns) for x in v]
     if kind == "ListNode":
         ListNode = ns["ListNode"]
-        head = None
-        for x in reversed(v):
-            head = ListNode(x, head)
-        return head
+        nodes = [ListNode(x) for x in v]
+        for a, b in zip(nodes, nodes[1:]):
+            a.next = b
+        if cycle_pos is not None and 0 <= cycle_pos < len(nodes):
+            nodes[-1].next = nodes[cycle_pos]
+        return nodes[0] if nodes else None
     if kind == "TreeNode":
         TreeNode = ns["TreeNode"]
         if not v or v[0] is None:
@@ -385,7 +404,9 @@ def run(code, method, args_json, record_budget=50000, count_budget=5000000):
         fn = getattr(sol_cls(), method, None)
         if fn is None:
             raise LookupError("Solution has no method `%s`." % method)
-        args = [_build(a["type"], json.loads(a["raw"]), ns) for a in json.loads(args_json)]
+        specs = json.loads(args_json)
+        args = [_build(a["type"], json.loads(a["raw"]), ns, a.get("cyclePos")) for a in specs]
+        _check_arity(fn, len(args))
 
         sys.settrace(tracer.global_trace)
         try:

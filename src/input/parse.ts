@@ -16,6 +16,8 @@ export interface ArgSpec {
   name: string;
   type: TypeNode;
   raw: string;
+  /** ListNode only: link the tail to node #cyclePos (LeetCode's hidden `pos` input). */
+  cyclePos?: number;
 }
 
 export type ParseResult<T> = { ok: true; value: T } | { ok: false; error: string };

@@ -1,5 +1,6 @@
 // Controller: holds problem, code, inputs, last trace. No tracing logic here.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { toCallArgs } from '../input/manual';
 import { parseTestcase } from '../input/parse';
 import { toTraceLanguage } from '../leetcode/language';
 import type { PageContext } from '../shared/messages';
@@ -92,7 +93,7 @@ export function useController() {
     if (!parsed.ok) return setRun({ kind: 'error', message: parsed.error });
 
     setRun({ kind: 'running' });
-    const out = await client.run({ code: c.code, methodName: meta.name, args: parsed.value });
+    const out = await client.run({ code: c.code, methodName: meta.name, args: toCallArgs(meta, parsed.value) });
     if (!out.ok) return setRun({ kind: 'error', message: out.error });
     setTrace(out.trace);
     setTracedCode(c.code);
