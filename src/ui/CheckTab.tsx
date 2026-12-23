@@ -1,6 +1,8 @@
 // Wrong-answer tools: compare with a reference, shrink the failing input,
 // expectation markers, and invariants.
+import { useState } from 'react';
 import { showPlain } from '../analysis/values';
+import type { EdgeRun } from '../tracer/shrinker';
 import type { Outcome } from '../tracer/shrinker';
 import type { useCheckTools } from './useCheckTools';
 import { clip } from './viz/svg';
@@ -29,6 +31,107 @@ function OutcomeView({ o }: { o: Outcome }) {
     case 'invalid':
       return <div className="muted">Can't compare: {o.why}</div>;
   }
+}
+
+function edgeTag(r: EdgeRun): { tag: string; cls: string; text: string } {
+  const o = r.outcome;
+  if (o.kind === 'same') return { tag: '✓', cls: 'ok', text: 'same as reference' };
+  if (o.kind === 'differs') return { tag: '✗', cls: 'bad', text: `yours ${clip(showPlain(o.user), 40)} · reference ${clip(showPlain(o.ref), 40)}` };
+  if (o.kind === 'crash') return { tag: '💥', cls: 'bad', text: clip(o.error, 80) };
+  if (o.cause === 'slow') return { tag: '⏱', cls: 'bad', text: "your code didn't finish within the budget" };
+  if (o.cause === 'reference_slow') return { tag: '⏭', cls: 'muted', text: 'skipped: your reference was too slow on it (fine for brute force)' };
+  return { tag: '⏭', cls: 'muted', text: o.cause === 'reference' ? 'skipped: your reference raised on it (probably breaks a problem rule)' : `skipped: ${o.why}` };
+}
+
+function EdgeSection({ t }: { t: Tools }) {
+  const e = t.edge;
+  const runs = e.kind === 'done' ? e.runs : e.kind === 'running' ? e.done : [];
+  const failing = runs.filter((r) => r.outcome.kind === 'differs' || r.outcome.kind === 'crash' || (r.outcome.kind === 'invalid' && r.outcome.cause === 'slow'));
+  const [showAll, setShowAll] = useState(false);
+  const shown = showAll ? runs : failing;
+  return (
+    <section>
+      <h2>Edge cases</h2>
+      <div className="row">
+        {e.kind === 'running' ? (
+          <>
+            <span className="muted">Running {e.done.length} / {e.total}…</span>
+            <button onClick={t.cancelShrink}>Cancel</button>
+          </>
+        ) : (
+          <button onClick={() => void t.runEdge()}>Run edge cases</button>
+        )}
+        <span className="muted small">empty, single, duplicates, sorted, negatives, min/max, skewed trees, disconnected graphs… against your reference</span>
+      </div>
+      {e.kind === 'error' && <div className="banner bad">{e.message}</div>}
+      {runs.length > 0 && (
+        <>
+          <div className={failing.length ? 'bad' : 'ok'}>
+            {failing.length ? `${failing.length} of ${runs.length} cases fail` : `All ${runs.filter((r) => r.outcome.kind === 'same').length} runnable cases match your reference`}
+            {runs.some((r) => r.outcome.kind === 'invalid' && r.outcome.cause !== 'slow') &&
+              ` · ${runs.filter((r) => r.outcome.kind === 'invalid' && r.outcome.cause !== 'slow').length} skipped`}
+            {' · '}
+            <button className="link" onClick={() => setShowAll(!showAll)}>{showAll ? 'show failures only' : 'show all'}</button>
+          </div>
+          <ul className="edge-results">
+            {shown.map((r) => {
+              const tag = edgeTag(r);
+              return (
+                <li key={r.name}>
+                  <span className="tag">{tag.tag}</span>
+                  <button className="link" onClick={() => t.loadInput(r.testcase)} title={r.testcase}>{r.name}</button>
+                  <span className={tag.cls}>{tag.text}</span>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}
+
+function ExplainSection({ t }: { t: Tools }) {
+  const [preview, setPreview] = useState(false);
+  const s = t.explainState;
+  if (!t.settings.enabled) {
+    return (
+      <section>
+        <h2>Explain (Claude)</h2>
+        <div className="muted small">
+          Optional: ask Claude which assumption in your code this input breaks. Off until you add your own API key.{' '}
+          <button className="link" onClick={() => void chrome.runtime.openOptionsPage()}>Set up Explain</button>
+        </div>
+      </section>
+    );
+  }
+  const prompt = preview ? t.explainPrompt() : null;
+  return (
+    <section>
+      <h2>Explain (Claude)</h2>
+      <div className="row">
+        {s.kind === 'running' ? (
+          <button onClick={t.cancelExplain}>Stop</button>
+        ) : (
+          <button className="primary" onClick={() => void t.runExplain()}>Explain this failure</button>
+        )}
+        <button className="link" onClick={() => setPreview(!preview)}>{preview ? 'hide what will be sent' : 'show what will be sent'}</button>
+        <button className="link" onClick={() => void chrome.runtime.openOptionsPage()}>settings</button>
+      </div>
+      <div className="muted small">
+        Sends your code, the traced input, the outputs and a short window of the trace to the Claude API ({t.settings.model}) with your key.
+        Uses markers / invariants above to pick where to look, if you set any.
+      </div>
+      {prompt && <pre className="preview">{prompt}</pre>}
+      {(s.kind === 'running' || s.kind === 'done') && (
+        <div className="explain-out" aria-live="polite">
+          {s.text || <span className="muted">Thinking…</span>}
+          {s.kind === 'done' && <div className="muted small">— {s.model}</div>}
+        </div>
+      )}
+      {s.kind === 'error' && <div className="banner bad">{s.message}</div>}
+    </section>
+  );
 }
 
 const STOP: Record<string, string> = {
@@ -105,6 +208,8 @@ export function CheckTab({ t, onJumpToStep }: Props) {
           </div>
         )}
       </section>
+
+      <EdgeSection t={t} />
 
       <section>
         <h2>Expectation markers</h2>
@@ -196,6 +301,7 @@ export function CheckTab({ t, onJumpToStep }: Props) {
           </ul>
         )}
       </section>
+      <ExplainSection t={t} />
     </div>
   );
 }

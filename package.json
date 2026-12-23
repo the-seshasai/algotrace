@@ -13,6 +13,7 @@
   },
   "devDependencies": {
     "@types/chrome": "^0.3.10",
+    "@types/cytoscape": "^3.21.9",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
@@ -22,6 +23,8 @@
     "wxt": "^0.21.5"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "cytoscape": "^3.35.1",
     "pyodide": "^314.0.8",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

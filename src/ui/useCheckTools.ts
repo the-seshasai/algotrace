@@ -1,17 +1,25 @@
 // State and actions for the wrong-answer tools (Check tab). Orchestration only:
 // comparison/shrinking/markers are pure analysis; invariants run in checker.py.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { edgeCases } from '../analysis/edgeCases';
+import { buildExplainPrompt, defaultFocus } from '../analysis/explainPrompt';
 import { firstMismatch, type Marker, type MarkerResult } from '../analysis/markers';
+import { showPlain, toPlain } from '../analysis/values';
+import { explain } from '../llm/explain';
+import { DEFAULT_SETTINGS, loadSettings, onSettingsChange, type ExplainSettings } from '../llm/settings';
 import { parseConstraints } from '../leetcode/constraints';
 import type { Frame } from '../shared/trace';
 import { TracerClient } from '../tracer/client';
 import type { CheckOutcome } from '../tracer/protocol';
-import { judgeOnce, shrinkInput, type Outcome, type ShrinkProgress, type ShrinkResult } from '../tracer/shrinker';
+import { judgeOnce, runEdgeCases, shrinkInput, type EdgeRun, type Outcome, type ShrinkProgress, type ShrinkResult } from '../tracer/shrinker';
 import type { useController } from './useController';
 
 type Controller = ReturnType<typeof useController>;
 
 export type CompareState = { kind: 'idle' } | { kind: 'running' } | { kind: 'done'; outcome: Outcome; input: string } | { kind: 'error'; message: string };
+export type EdgeState = { kind: 'idle' } | { kind: 'running'; done: EdgeRun[]; total: number } | { kind: 'done'; runs: EdgeRun[] } | { kind: 'error'; message: string };
+export type ExplainState = { kind: 'idle' } | { kind: 'running'; text: string } | { kind: 'done'; text: string; model: string } | { kind: 'error'; message: string };
+
 export type ShrinkState =
   | { kind: 'idle' }
   | { kind: 'running'; progress: ShrinkProgress | null }
@@ -34,6 +42,10 @@ export function useCheckTools(c: Controller) {
   const [markerCheck, setMarkerCheck] = useState<MarkerResult | 'all_ok' | null>(null);
   const [invariantCheck, setInvariantCheck] = useState<CheckOutcome | 'running' | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [edge, setEdge] = useState<EdgeState>({ kind: 'idle' });
+  const [settings, setSettings] = useState<ExplainSettings>(DEFAULT_SETTINGS);
+  const [explainState, setExplainState] = useState<ExplainState>({ kind: 'idle' });
+  const explainAbort = useRef<AbortController | null>(null);
   const helper = useRef<TracerClient | null>(null);
   const cancelled = useRef(false);
 
@@ -56,6 +68,12 @@ export function useCheckTools(c: Controller) {
   }, [c.trace]);
 
   useEffect(() => () => helper.current?.kill(), []);
+
+  useEffect(() => {
+    void loadSettings().then(setSettings);
+    return onSettingsChange(setSettings);
+  }, []);
+  useEffect(() => setExplainState({ kind: 'idle' }), [c.trace]);
 
   const setReference = (v: string) => {
     setReferenceState(v);
@@ -115,6 +133,63 @@ export function useCheckTools(c: Controller) {
     cancelled.current = true;
   };
 
+  const runEdge = useCallback(async () => {
+    cancelled.current = false;
+    const p = await prepare();
+    if ('error' in p) return setEdge({ kind: 'error', message: p.error! });
+    const base = c.ctx?.problem?.exampleTestcases[0] ?? c.input;
+    const cases = edgeCases(p.judge.meta.params ?? [], p.constraints, base);
+    if (cases.length === 0) return setEdge({ kind: 'error', message: "Couldn't build edge cases for these parameter types." });
+    setEdge({ kind: 'running', done: [], total: cases.length });
+    const runs = await runEdgeCases(p.runner, p.judge, cases, {
+      onProgress: (done) => setEdge({ kind: 'running', done, total: cases.length }),
+      isCancelled: () => cancelled.current,
+    });
+    setEdge({ kind: 'done', runs });
+  }, [prepare, c.ctx, c.input]);
+
+  /** What Explain would send for the current trace (shown in the preview). */
+  const explainPrompt = (): string | null => {
+    const t = c.trace;
+    if (!t) return null;
+    let expected = c.expected;
+    let expectedSource = c.expectedSource === 'leetcode' ? 'LeetCode' : c.expectedSource === 'example' ? "the problem's example" : undefined;
+    if (expected === undefined && compare.kind === 'done' && compare.input === c.tracedInput && compare.outcome.kind !== 'invalid' && 'ref' in compare.outcome) {
+      expected = showPlain(compare.outcome.ref);
+      expectedSource = 'my brute-force reference';
+    }
+    // Focus: a marker's wrong write, else the first invariant violation, else exception/end.
+    let focus = defaultFocus(t);
+    if (markerCheck && markerCheck !== 'all_ok' && markerCheck.lastWrite) {
+      focus = { step: markerCheck.lastWrite.step, reason: `where ${markerCheck.marker.name} got a value I didn't expect (I expected ${markerCheck.marker.expected} at step #${markerCheck.marker.step + 1})` };
+    } else if (invariantCheck && invariantCheck !== 'running' && invariantCheck.ok) {
+      const bad = invariantCheck.results.find((r) => r.firstFalse);
+      if (bad?.firstFalse) focus = { step: bad.firstFalse.step, reason: `where my invariant \`${bad.expr}\` first became false` };
+    }
+    return buildExplainPrompt({
+      code: c.tracedCode,
+      input: c.tracedInput,
+      output: t.result ? showPlain(toPlain(t.result, t.resultHeap ?? {})) : undefined,
+      expected,
+      expectedSource,
+      trace: t,
+      focus,
+      problemTitle: c.ctx?.problem?.title,
+    });
+  };
+
+  const runExplain = async () => {
+    const prompt = explainPrompt();
+    if (!prompt) return setExplainState({ kind: 'error', message: 'Trace a failing input first.' });
+    explainAbort.current?.abort();
+    const ac = new AbortController();
+    explainAbort.current = ac;
+    setExplainState({ kind: 'running', text: '' });
+    const r = await explain(settings, prompt, (text) => setExplainState({ kind: 'running', text }), { signal: ac.signal });
+    setExplainState(r.ok ? { kind: 'done', text: r.text, model: r.model } : { kind: 'error', message: r.error });
+  };
+  const cancelExplain = () => explainAbort.current?.abort();
+
   const loadInput = (tc: string) => {
     c.setInput(tc);
     void c.startTrace(tc);
@@ -156,5 +231,6 @@ export function useCheckTools(c: Controller) {
     loadInput, copyInput, notice, clearNotice: () => setNotice(null),
     markers, addMarker, removeMarker, markerCheck, findMismatch,
     invariants, setInvariants, invariantCheck, checkInvariants,
+    edge, runEdge, settings, explainState, explainPrompt, runExplain, cancelExplain,
   };
 }

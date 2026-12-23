@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { diffSteps } from '../analysis/diff';
 import { buildRecursionTree } from '../analysis/recursion';
 import { CallStack } from './CallStack';
+import { unionGraph, type GraphModel } from '../analysis/graphs';
 import { CodeView } from './CodeView';
 import { JudgeBanner } from './JudgeBanner';
 import { SpeedTab } from './SpeedTab';
@@ -35,6 +36,13 @@ export function App() {
   const recTree = useMemo(() => buildRecursionTree(c.trace?.steps ?? []), [c.trace]);
   const recLayout = useMemo(() => layoutCallTree(recTree), [recTree]);
   const hasRecursion = recTree.nodes.size > 1;
+  const graphUnion = useMemo(() => {
+    const cache = new Map<string, GraphModel | null>();
+    return (name: string) => {
+      if (!cache.has(name)) cache.set(name, unionGraph(c.trace?.steps ?? [], name));
+      return cache.get(name)!;
+    };
+  }, [c.trace]);
   const heat = useMemo(() => (c.trace ? heatLevels(c.trace) : undefined), [c.trace]);
   useEffect(() => {
     if (c.speedFocus > 0) setTab('speed');
@@ -154,7 +162,7 @@ export function App() {
                 <span className="tab-frame muted">{frame && `in ${frame.func}()`}</span>
               </nav>
               <div className="tab-body">
-                {tab === 'structures' && <StructurePanel step={cur} prev={prev} frameIdx={frameIdx} listSlots={listSlots} />}
+                {tab === 'structures' && <StructurePanel step={cur} prev={prev} frameIdx={frameIdx} listSlots={listSlots} graphUnion={graphUnion} />}
                 {tab === 'variables' && frame && (
                   <>
                     <ValueTree

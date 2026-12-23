@@ -131,6 +131,16 @@ Real samples live in `tests/fixtures/judge/`; parsing is in `src/leetcode/judge.
 - Submit failures carry `last_testcase`, `code_output`, `expected_output`.
 - "Manual" problems (e.g. 141) list driver-only params like `pos` in metaData.
 
+## Explain (Claude API)
+- `src/llm/explain.ts` is the only network call outside leetcode.com: official
+  `@anthropic-ai/sdk`, user's own key from `chrome.storage.local`, only on a click, with a
+  preview of the exact text first (`src/analysis/explainPrompt.ts`).
+- Default model `claude-opus-5-5`, adaptive thinking, explicit `output_config.effort`,
+  server-side fallbacks (`fallbacks: "default"`, beta `server-side-fallback-2026-07-01`);
+  check `stop_reason === "refusal"`.
+- Pin the client: `authToken: null`, `baseURL: 'https://api.anthropic.com'` — otherwise the
+  SDK can pick up ambient credentials/base URL from the environment (it did in Node tests).
+
 ## UI principles
 - The user's problem is "my idea is right but I can't see where the code disagrees
   with it". Favor clarity over completeness.

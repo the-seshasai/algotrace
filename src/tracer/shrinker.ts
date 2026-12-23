@@ -10,11 +10,13 @@ import type { ProblemMeta } from '../shared/metadata';
 import type { Trace } from '../shared/trace';
 import type { ProbeRunner } from './probe';
 
+export type InvalidCause = 'input' | 'reference' | 'reference_slow' | 'slow';
+
 export type Outcome =
   | { kind: 'differs'; user: Plain; ref: Plain }
   | { kind: 'crash'; error: string; ref: Plain }
   | { kind: 'same'; user: Plain }
-  | { kind: 'invalid'; why: string };
+  | { kind: 'invalid'; why: string; cause: InvalidCause };
 
 export interface JudgeInput {
   code: string;
@@ -36,19 +38,23 @@ function lastLine(s: string | undefined): string {
 export async function judgeOnce(runner: ProbeRunner, j: JudgeInput, testcase: string): Promise<Outcome> {
   const params = j.meta.params ?? [];
   const parsed = parseTestcase(params, testcase);
-  if (!parsed.ok) return { kind: 'invalid', why: parsed.error };
+  if (!parsed.ok) return { kind: 'invalid', why: parsed.error, cause: 'input' };
   const args = toCallArgs(j.meta, parsed.value);
   const opts = { methodName: j.meta.name!, args, recordBudget: 0, countBudget: BUDGET, timeoutMs: 10_000 };
   const ref = await runner.run({ ...opts, code: j.reference });
-  if (!ref.ok) return { kind: 'invalid', why: `reference: ${ref.error}` };
+  if (!ref.ok) return { kind: 'invalid', why: `reference: ${ref.error}`, cause: 'reference' };
   if (ref.trace.status !== 'ok') {
-    return { kind: 'invalid', why: `reference ${ref.trace.status === 'exception' ? 'raised' : 'did not finish'}: ${lastLine(ref.trace.error)}` };
+    return {
+      kind: 'invalid',
+      why: `reference ${ref.trace.status === 'exception' ? 'raised' : 'did not finish'}: ${lastLine(ref.trace.error)}`,
+      cause: ref.trace.status === 'exception' ? 'reference' : 'reference_slow',
+    };
   }
   const refOut = resultOf(ref.trace);
   const user = await runner.run({ ...opts, code: j.code });
-  if (!user.ok) return { kind: 'invalid', why: user.error };
+  if (!user.ok) return { kind: 'invalid', why: user.error, cause: 'slow' };
   if (user.trace.status === 'exception') return { kind: 'crash', error: lastLine(user.trace.error), ref: refOut };
-  if (user.trace.status !== 'ok') return { kind: 'invalid', why: 'your code did not finish within the budget' };
+  if (user.trace.status !== 'ok') return { kind: 'invalid', why: 'your code did not finish within the budget', cause: 'slow' };
   const out = resultOf(user.trace);
   return plainEqual(out, refOut, { unordered: j.unordered }) ? { kind: 'same', user: out } : { kind: 'differs', user: out, ref: refOut };
 }
@@ -116,4 +122,27 @@ export async function shrinkInput(runner: ProbeRunner, o: ShrinkOptions): Promis
     }
     if (!improved) return { start, best: best.join('\n'), bestOutcome, runs, accepted, stopped: 'minimal' };
   }
+}
+
+// ---- edge cases ----
+
+export interface EdgeRun {
+  name: string;
+  testcase: string;
+  outcome: Outcome;
+}
+
+export async function runEdgeCases(
+  runner: ProbeRunner,
+  j: JudgeInput,
+  cases: { name: string; testcase: string }[],
+  o: { onProgress?: (done: EdgeRun[]) => void; isCancelled?: () => boolean } = {},
+): Promise<EdgeRun[]> {
+  const done: EdgeRun[] = [];
+  for (const c of cases) {
+    if (o.isCancelled?.()) break;
+    done.push({ ...c, outcome: await judgeOnce(runner, j, c.testcase) });
+    o.onProgress?.([...done]);
+  }
+  return done;
 }

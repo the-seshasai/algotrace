@@ -22,3 +22,7 @@ npm run build      # -> dist/chrome-mv3
 
 Tip: **Alt+Shift+D** on a LeetCode problem page docks the panel inside the page
 (press again or click × to close).
+
+Optional: **Explain** (Check tab) asks Claude which assumption your code's failing input
+breaks. Turn it on and add your own Claude API key on the extension's options page
+(`chrome://extensions` → Details → Extension options). Nothing is sent until you click it.

@@ -1,6 +1,9 @@
 // Picks a picture for every local in the selected frame.
 import type { ReactElement } from 'react';
 import { classify, type Kind } from '../../analysis/classify';
+import { detectGraph, searchState, type GraphModel } from '../../analysis/graphs';
+import { useState } from 'react';
+import { GraphView } from './GraphView';
 import { changedSlots, diffSteps } from '../../analysis/diff';
 import { indexPointers, nodeLabels } from '../../analysis/pointers';
 import { hasEntries, hasItems, isTreeNode, refOf, type Heap } from '../../shared/heap';
@@ -20,6 +23,8 @@ interface Props {
   prev: Step | undefined;
   frameIdx: number;
   listSlots: Map<string, Slot>;
+  /** Union of a graph local over the whole trace (memoised by the caller). */
+  graphUnion: (name: string) => GraphModel | null;
 }
 
 /** All ListNodes reachable from the given starting refs, in walk order. */
@@ -53,7 +58,8 @@ function subtreeContains(root: string, targets: Set<string>, heap: Heap): boolea
   return false;
 }
 
-export function StructurePanel({ step, prev, frameIdx, listSlots }: Props) {
+export function StructurePanel({ step, prev, frameIdx, listSlots, graphUnion }: Props) {
+  const [asTable, setAsTable] = useState<Set<string>>(new Set());
   const frame = step.stack[frameIdx];
   if (!frame) return <div className="muted">No frame.</div>;
   const heap = step.heap;
@@ -122,8 +128,36 @@ export function StructurePanel({ step, prev, frameIdx, listSlots }: Props) {
     );
   }
 
+  // Graphs first: a graph-like name + shape is drawn with Cytoscape (toggle to table).
+  const graphNames = new Set<string>();
+  const sstate = searchState(locals, heap);
+  for (const [name, v] of Object.entries(locals)) {
+    const g = detectGraph(name, v, heap);
+    if (!g) continue;
+    graphNames.add(name);
+    const union = graphUnion(name) ?? g;
+    const table = asTable.has(name);
+    const toggle = () =>
+      setAsTable((s) => {
+        const n = new Set(s);
+        if (n.has(name)) n.delete(name);
+        else n.add(name);
+        return n;
+      });
+    blocks.push(
+      <section key={`g:${name}`} className="viz-block">
+        <h3>
+          {name} <span className="muted">graph ({g.kind})</span>{' '}
+          <button className="link" onClick={toggle}>{table ? 'show as graph' : 'show as table'}</button>
+        </h3>
+        {!table && <GraphView union={union} present={g} state={sstate} />}
+      </section>,
+    );
+  }
+
   for (const [name, v] of Object.entries(locals)) {
     const kind = kinds.get(name)!;
+    if (graphNames.has(name) && !asTable.has(name)) continue;
     const changed = diff.changedLocals.has(name);
     const head = (
       <h3 key={changed ? flashKey : 'k'} className={changed ? 'flash' : ''}>

@@ -37,6 +37,7 @@ export function useController() {
   const [run, setRun] = useState<RunState>({ kind: 'idle' });
   const [trace, setTrace] = useState<Trace | null>(null);
   const [tracedCode, setTracedCode] = useState('');
+  const [tracedInput, setTracedInput] = useState('');
   const [runMs, setRunMs] = useState<number | null>(null);
   const [step, setStep] = useState(0);
   const lastSlug = useRef<string | null>(null);
@@ -131,6 +132,7 @@ export function useController() {
       return;
     }
     setTrace(out.trace);
+    setTracedInput(testcase);
     if (out.trace.status === 'step_limit') {
       setSpeedFocus((x) => x + 1);
       startProbeRef.current();
@@ -242,6 +244,7 @@ export function useController() {
     run,
     trace,
     tracedCode,
+    tracedInput,
     runMs,
     step,
     setStep,
