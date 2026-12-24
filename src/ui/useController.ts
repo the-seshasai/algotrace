@@ -47,6 +47,8 @@ export function useController() {
   const [probe, setProbe] = useState<ProbeState>({ kind: 'idle' });
   const probeClient = useRef<TracerClient | null>(null);
   const probeCancelled = useRef(false);
+  /** Bumped on every problem change; a probe started before that must not write its result. */
+  const probeGen = useRef(0);
   /** Bumped whenever something slow happened; the UI opens the Speed tab. */
   const [speedFocus, setSpeedFocus] = useState(0);
   const startProbeRef = useRef<() => void>(() => {});
@@ -82,6 +84,12 @@ export function useController() {
       setInput(res.context.problem?.exampleTestcases[0] ?? '');
       setTrace(null);
       setJudge(null);
+      // The complexity estimate belongs to the old problem: stop it and clear it.
+      probeGen.current++;
+      probeCancelled.current = true;
+      probeClient.current?.kill();
+      probeClient.current = null;
+      setProbe({ kind: 'idle' });
     }
     return res.context;
   }, []);
@@ -159,21 +167,25 @@ export function useController() {
       return setProbe({ kind: 'error', message: 'Need the code and problem metadata to estimate complexity.' });
     }
     const constraints = parseConstraints(c.problem?.constraintItems ?? [], meta.params);
+    const gen = probeGen.current;
+    const set = (s: ProbeState) => {
+      if (gen === probeGen.current) setProbe(s);
+    };
     probeCancelled.current = false;
     probeClient.current ??= new TracerClient();
     const pc = probeClient.current;
-    setProbe({ kind: 'running', progress: { points: [], current: null }, code: c.code });
+    set({ kind: 'running', progress: { points: [], current: null }, code: c.code });
     try {
       const result = await runProbe(pc, {
         code: c.code,
         meta,
         constraints,
-        onProgress: (progress) => setProbe({ kind: 'running', progress, code: c.code! }),
-        isCancelled: () => probeCancelled.current,
+        onProgress: (progress) => set({ kind: 'running', progress, code: c.code! }),
+        isCancelled: () => probeCancelled.current || gen !== probeGen.current,
       });
-      setProbe({ kind: 'done', result, code: c.code, constraintsFound: constraints.items.length > 0 });
+      set({ kind: 'done', result, code: c.code, constraintsFound: constraints.items.length > 0 });
     } catch (e) {
-      setProbe({ kind: 'error', message: e instanceof Error ? e.message : String(e) });
+      set({ kind: 'error', message: e instanceof Error ? e.message : String(e) });
     } finally {
       pc.kill(); // free the second Pyodide
       if (probeClient.current === pc) probeClient.current = null;

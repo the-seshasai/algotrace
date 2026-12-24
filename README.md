@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/media/linked-list.gif" width="720" alt="Stepping through Reverse Linked List">
+  <img src="docs/media/live-linked-list.gif" width="720" alt="Stepping through Reverse Linked List on leetcode.com">
 </p>
 
 A Chrome extension that runs your LeetCode solution step by step, in a side panel next to
@@ -37,17 +37,20 @@ helps you see where your code stops doing what you meant it to do.
 
 ## See it in action
 
-The full tour is in one video: [full-demo.mp4](docs/media/full-demo.mp4) (3 min).
+Recorded on leetcode.com with the extension's side panel. The full tour is one video:
+[live-full-demo.mp4](docs/media/live-full-demo.mp4) (2½ min).
 
 | | |
 |---|---|
-| **Arrays and pointers**: `i`, `l`, `r` drawn as arrows<br><img src="docs/media/two-pointers.gif" width="420" alt="3Sum with pointer arrows"> | **Trees**: tidy layout, current node highlighted<br><img src="docs/media/tree.gif" width="420" alt="Maximum depth of a binary tree"> |
-| **Recursion tree**: repeated calls flagged (missing memo)<br><img src="docs/media/recursion.gif" width="420" alt="Fibonacci recursion tree"> | **Graphs**: visited, queued and current nodes<br><img src="docs/media/graph.gif" width="420" alt="BFS on a graph"> |
-| **Infinite loop caught**: Speed tab explains why<br><img src="docs/media/tle.gif" width="420" alt="Binary search stuck in a loop"> | **Complexity estimate**: growth vs. the size limit<br><img src="docs/media/complexity.gif" width="420" alt="Complexity estimate for brute-force Two Sum"> |
-| **Submit capture**: failing test loaded for you<br><img src="docs/media/submit.gif" width="420" alt="Time Limit Exceeded captured from Submit"> | **Wrong Answer**: shrink to the smallest failing input<br><img src="docs/media/wrong-answer.gif" width="420" alt="Shrinking a failing input against a reference"> |
+| **Arrays and pointers**: `i`, `l`, `r` drawn as arrows<br><img src="docs/media/live-two-pointers.gif" width="420" alt="3Sum with pointer arrows"> | **Trees**: tidy layout, current node highlighted<br><img src="docs/media/live-tree.gif" width="420" alt="Maximum depth of a binary tree"> |
+| **Recursion tree**: repeated calls flagged (missing memo)<br><img src="docs/media/live-recursion.gif" width="420" alt="Fibonacci recursion tree"> | **Infinite loop caught**: Speed tab explains why<br><img src="docs/media/live-infinite-loop.gif" width="420" alt="Binary search stuck in a loop"> |
+| **Wrong Answer**: shrink to the smallest failing input<br><img src="docs/media/live-wrong-answer.gif" width="420" alt="Shrinking a failing input against a reference"> | |
 
-<sub>The demos use a stand-in problem page so they can be recorded offline. On
-leetcode.com the panel behaves the same way.</sub>
+More features, recorded on a stand-in problem page:
+
+| | | |
+|---|---|---|
+| **Graphs**: visited, queued and current nodes<br><img src="docs/media/graph.gif" width="280" alt="BFS on a graph"> | **Complexity estimate**: growth vs. the size limit<br><img src="docs/media/complexity.gif" width="280" alt="Complexity estimate for brute-force Two Sum"> | **Submit capture**: failing test loaded for you<br><img src="docs/media/submit.gif" width="280" alt="Time Limit Exceeded captured from Submit"> |
 
 ---
 
