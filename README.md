@@ -32,8 +32,8 @@ helps you see where your code stops doing what you meant it to do.
   WebAssembly). Nothing is uploaded, except to Claude when you click *Explain*, which is
   optional.
 
-> **Language:** Python 3 only for now (pick **Python3** in LeetCode's language menu).
-> JavaScript is planned next.
+> **Languages:** **Python3**, **JavaScript** and **TypeScript** (pick one in LeetCode's language
+> menu). Everything runs in your browser.
 
 ---
 
@@ -84,7 +84,7 @@ To update: `git pull`, `npm run build`, click ↻ on the extension's card in
 ## Quick start
 
 1. Open any problem on [leetcode.com](https://leetcode.com/problemset/) and choose
-   **Python3**.
+   **Python3**, **JavaScript** or **TypeScript**.
 2. Click the extension icon. The side panel opens with your code and the problem's
    first example already loaded.
 3. Click **Trace**.
@@ -144,7 +144,7 @@ click 🎯 next to a variable, type the value you expected and click **Add marke
 Check tab then tells you the first step where the real value differs, and the line that
 set it. That's the line to look at.
 
-**Invariants**: rules that should always be true. Type one Python expression per line,
+**Invariants** (Python traces only for now): rules that should always be true. Type one Python expression per line,
 for example:
 
 ```text
@@ -155,7 +155,7 @@ len(stack) <= len(s)
 They're checked at every step, and you're shown the first step where one turned false.
 
 **Reference solution**: paste a simple brute-force solution that uses the same method
-name, then:
+name, in Python, JavaScript or TypeScript (it doesn't have to match your editor's language), then:
 - **Compare on current input** runs both and shows whether they agree.
 - **Shrink failing input** looks for the smallest input where your answer and the
   reference disagree. Click **Trace this input** to step through it, or **Copy for LeetCode** to
@@ -259,7 +259,8 @@ anything on LeetCode by itself.
 
 | Problem | Fix |
 |---|---|
-| "Only Python is supported" | Switch LeetCode's language menu to **Python3**, then click **Reload from page**. |
+| "AlgoTrace supports Python3, JavaScript and TypeScript" | Switch LeetCode's language menu to one of those, then click **Reload from page**. |
+| "… is not defined (LeetCode preloads some libraries …)" | LeetCode's JavaScript has libraries like `MinPriorityQueue` built in; AlgoTrace doesn't provide them yet. |
 | The panel says it can't find the editor or problem | Refresh the LeetCode tab. LeetCode may also have changed its page; please open an issue. |
 | "Extension context invalidated" after updating | Refresh the LeetCode tab after reloading the extension. |
 | My edit isn't being traced | Click **Reload from page**. |

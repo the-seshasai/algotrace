@@ -1,15 +1,17 @@
 // Pure helpers to turn trace Values into text. No React here.
+import { isJsDisplay } from '../shared/display';
 import { hasEntries, hasFields, hasItems, type Heap } from '../shared/heap';
 import { isRef, type HeapObj, type PrimValue, type Value } from '../shared/trace';
 
 export type { Heap };
 
 export function primText(p: PrimValue): string {
+  const js = isJsDisplay();
   switch (p.t) {
     case 'none':
-      return 'None';
+      return js ? (p.v === 'undefined' ? 'undefined' : 'null') : 'None';
     case 'bool':
-      return p.v ? 'True' : 'False';
+      return js ? String(p.v) : p.v ? 'True' : 'False';
     case 'str':
       return JSON.stringify(p.v);
     default:

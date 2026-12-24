@@ -18,6 +18,10 @@ export interface RunOptions {
   methodName: string;
   args: ArgSpec[];
   design?: DesignCall;
+  /** JavaScript tracer only: the code is TypeScript. */
+  typescript?: boolean;
+  /** Which tracer runs it, when going through a TracerPool (default python). */
+  language?: TracerLanguage;
   recordBudget?: number;
   countBudget?: number;
   timeoutMs?: number;
@@ -29,7 +33,13 @@ export type RunOutcome =
 
 export const DEFAULT_TIMEOUT_MS = 45_000;
 
+/** Which tracer a client drives. */
+export type TracerLanguage = 'python' | 'javascript';
+const LANG_LABEL: Record<TracerLanguage, string> = { python: 'Python', javascript: 'JavaScript' };
+
 export class TracerClient {
+  constructor(readonly language: TracerLanguage = 'python') {}
+
   private worker: Worker | null = null;
   private nextId = 1;
   private pending = new Map<number, (o: RunOutcome) => void>();
@@ -63,6 +73,7 @@ export class TracerClient {
       methodName: opts.methodName,
       args: opts.args,
       ...(opts.design ? { design: opts.design } : {}),
+      ...(opts.typescript ? { typescript: true } : {}),
       recordBudget: opts.recordBudget ?? DEFAULT_RECORD_BUDGET,
       countBudget: opts.countBudget ?? DEFAULT_COUNT_BUDGET,
     };
@@ -96,7 +107,11 @@ export class TracerClient {
 
   private ensureWorker(): Worker {
     if (this.worker) return this.worker;
-    const w = new Worker(new URL('./python.worker.ts', import.meta.url), { type: 'module' });
+    // Literal URLs, so the bundler emits each worker.
+    const w =
+      this.language === 'javascript'
+        ? new Worker(new URL('./javascript.worker.ts', import.meta.url), { type: 'module' })
+        : new Worker(new URL('./python.worker.ts', import.meta.url), { type: 'module' });
     w.onmessage = (ev: MessageEvent<WorkerOut>) => this.handle(ev.data);
     w.onerror = (ev) => {
       console.error('[AlgoTrace] worker error', ev);
@@ -110,10 +125,10 @@ export class TracerClient {
   private handle(m: WorkerOut): void {
     switch (m.type) {
       case 'ready':
-        this.readyListeners.forEach((f) => f(true, `Python ready in ${m.ms} ms`));
+        this.readyListeners.forEach((f) => f(true, `${LANG_LABEL[this.language]} ready in ${m.ms} ms`));
         return;
       case 'init_error':
-        this.readyListeners.forEach((f) => f(false, `Could not load Python: ${m.error}`));
+        this.readyListeners.forEach((f) => f(false, `Could not load ${LANG_LABEL[this.language]}: ${m.error}`));
         return;
       case 'result': {
         const done = this.pending.get(m.id);
@@ -139,5 +154,27 @@ export class TracerClient {
         return;
       }
     }
+  }
+}
+
+/** One TracerClient per language, created on first use; routes each run by `opts.language`. */
+export class TracerPool {
+  private clients = new Map<TracerLanguage, TracerClient>();
+
+  get(lang: TracerLanguage): TracerClient {
+    let c = this.clients.get(lang);
+    if (!c) {
+      c = new TracerClient(lang);
+      this.clients.set(lang, c);
+    }
+    return c;
+  }
+
+  run(opts: RunOptions): Promise<RunOutcome> {
+    return this.get(opts.language ?? 'python').run(opts);
+  }
+
+  kill(): void {
+    for (const c of this.clients.values()) c.kill();
   }
 }

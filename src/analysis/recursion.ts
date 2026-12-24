@@ -36,7 +36,7 @@ export function buildRecursionTree(steps: Step[]): RecursionTree {
     if (s.event === 'call' && !nodes.has(top.frameId)) {
       // At a call event the frame's locals are exactly its arguments.
       const args = Object.entries(top.locals)
-        .filter(([n]) => n !== 'self')
+        .filter(([n]) => n !== 'self' && n !== 'this')
         .map(([name, value]) => ({ name, value, heap: s.heap }));
       const key = `${top.func}(${args.map((a) => argKey(a.value)).join(',')})`;
       keyCounts.set(key, (keyCounts.get(key) ?? 0) + 1);

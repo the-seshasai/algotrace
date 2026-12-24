@@ -18,6 +18,8 @@ export interface ExplainInput {
   problemTitle?: string;
   /** Design problems: the ops that ran, with per-op verdicts. */
   ops?: OpView[];
+  /** "Python", "JavaScript" or "TypeScript". */
+  language?: string;
 }
 
 export const EXPLAIN_SYSTEM = [
@@ -46,7 +48,7 @@ function describeStep(s: Step, prev: Step | undefined, codeLines: string[]): str
   const prevFrame = prev?.stack.find((f) => f.frameId === top.frameId);
   const changed = prevFrame ? [...diffFrames(prevFrame, top)] : [];
   const parts = changed
-    .filter((n) => n !== 'self')
+    .filter((n) => n !== 'self' && n !== 'this')
     .slice(0, 6)
     .map((n) => `${n}=${clipText(showPlain(toPlain(top.locals[n]!, s.heap)), 60)}`);
   if (s.event === 'return' && s.returnValue) parts.push(`returns ${clipText(showPlain(toPlain(s.returnValue, s.heap)), 60)}`);
@@ -76,7 +78,7 @@ export function buildExplainPrompt(x: ExplainInput): string {
     .join('\n');
   const parts = [
     x.problemTitle ? `Problem: ${x.problemTitle}` : '',
-    `My code (line numbers on the left):\n${numbered}`,
+    `My code${x.language ? ` (${x.language})` : ''} (line numbers on the left):\n${numbered}`,
     x.ops
       ? `Failing input (line 1 = operations, line 2 = their arguments; op 1 is the constructor):\n${x.input}`
       : `Failing input (one line per parameter):\n${x.input}`,

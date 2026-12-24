@@ -22,14 +22,14 @@ export function fmtCount(x: number): string {
 }
 
 export function speedFindings(
-  trace: (Pick<Trace, 'loopStateRepeats' | 'lineCounts' | 'callCounts' | 'status' | 'totalLineEvents'>) | null, code: string, complexity: ComplexityEstimate | null, unit = 'n'): Finding[] {
+  trace: (Pick<Trace, 'loopStateRepeats' | 'lineCounts' | 'callCounts' | 'status' | 'totalLineEvents'> & { language?: Trace['language'] }) | null, code: string, complexity: ComplexityEstimate | null, unit = 'n'): Finding[] {
   const out: Finding[] = [];
   if (trace) {
     const loop = infiniteLoop(trace, code);
     if (loop) {
       const vars = loop.conditionVars.length
         ? loop.conditionVars.map((v) => `${v.name} = ${v.value}`).join(', ')
-        : Object.entries(loop.state).filter(([k]) => k !== 'self').slice(0, 4).map(([k, v]) => `${k} = ${v}`).join(', ');
+        : Object.entries(loop.state).filter(([k]) => k !== 'self' && k !== 'this').slice(0, 4).map(([k, v]) => `${k} = ${v}`).join(', ');
       const names = loop.conditionVars.map((v) => v.name);
       const runs = trace.lineCounts[loop.line] ?? loop.count;
       out.push({
@@ -72,7 +72,7 @@ export function speedFindings(
     const where = `at ${unit} = ${fmtCount(complexity.maxN)}`;
     const verdictText = {
       ok: 'which should be fast enough',
-      risky: 'which is borderline for LeetCode in Python',
+      risky: `which is borderline for LeetCode in ${trace?.language === 'javascript' ? 'JavaScript' : 'Python'}`,
       too_slow: 'which is too slow for LeetCode',
       unknown: '',
     }[complexity.verdict];

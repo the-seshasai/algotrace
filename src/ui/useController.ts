@@ -4,11 +4,11 @@ import { parseDesign } from '../input/design';
 import { toCallArgs } from '../input/manual';
 import { parseTestcase } from '../input/parse';
 import { parseJudge, type JudgeResult, type RawJudge } from '../leetcode/judge';
-import { toTraceLanguage } from '../leetcode/language';
+import { editorCodeLang, SUPPORTED_LANGUAGES, type CodeLang } from '../leetcode/language';
 import { isJudgePush, type PageContext } from '../shared/messages';
 import { isDesign } from '../shared/metadata';
 import type { Trace } from '../shared/trace';
-import { TracerClient, type RunOptions } from '../tracer/client';
+import { TracerClient, TracerPool, type RunOptions, type TracerLanguage } from '../tracer/client';
 import { runProbe, type ProbeProgress, type ProbeResult } from '../tracer/probe';
 import { parseConstraints } from '../leetcode/constraints';
 import { expectedFor } from '../leetcode/examples';
@@ -27,11 +27,11 @@ export type ProbeState =
   | { kind: 'error'; message: string };
 
 export function useController() {
-  const client = useMemo(() => new TracerClient(), []);
-  const [pyStatus, setPyStatus] = useState<{ ok: boolean | null; info: string }>({
-    ok: null,
-    info: 'Loading Python…',
-  });
+  // One tracer per language, started when the editor's language needs it.
+  const pool = useMemo(() => new TracerPool(), []);
+  const [status, setStatus] = useState<Partial<Record<TracerLanguage, { ok: boolean | null; info: string }>>>({});
+  const listening = useRef(new Set<TracerLanguage>());
+  const [tracedLang, setTracedLang] = useState<CodeLang>({ language: 'python', typescript: false });
   const [ctx, setCtx] = useState<PageContext | null>(null);
   const [pageError, setPageError] = useState<string | null>(null);
   const [exampleIdx, setExampleIdx] = useState(0);
@@ -61,11 +61,7 @@ export function useController() {
     setAutoTraceState(on);
   }, []);
 
-  useEffect(() => {
-    client.onReady((ok, info) => setPyStatus({ ok, info }));
-    client.warmUp();
-    return () => client.kill();
-  }, [client]);
+  useEffect(() => () => pool.kill(), [pool]);
 
   const refresh = useCallback(async (): Promise<PageContext | null> => {
     setRun({ kind: 'loading_page' });
@@ -100,6 +96,23 @@ export function useController() {
     void refresh();
   }, [refresh]);
 
+  // The editor's language decides which tracer to load (Pyodide or QuickJS); warm it up early.
+  const editorLang = editorCodeLang(ctx?.language) ?? (ctx?.language ? null : { language: 'python' as const, typescript: false });
+  const activeLang: TracerLanguage = editorLang?.language ?? 'python';
+  useEffect(() => {
+    if (!ctx) return;
+    const c = pool.get(activeLang);
+    if (!listening.current.has(activeLang)) {
+      listening.current.add(activeLang);
+      setStatus((s) => ({ ...s, [activeLang]: { ok: null, info: `Loading ${activeLang === 'python' ? 'Python' : 'JavaScript'}…` } }));
+      c.onReady((ok, info) => setStatus((s) => ({ ...s, [activeLang]: { ok, info } })));
+    }
+    c.warmUp();
+  }, [ctx, activeLang, pool]);
+  const pyStatus = ctx && !editorLang
+    ? { ok: false as boolean | null, info: `Not supported: ${ctx.language}` }
+    : (status[activeLang] ?? { ok: null as boolean | null, info: 'Loading…' });
+
   const chooseExample = useCallback(
     (i: number) => {
       setExampleIdx(i);
@@ -113,10 +126,11 @@ export function useController() {
     const testcase = inputOverride ?? input;
     if (!c) return;
     if (!c.code) return setRun({ kind: 'error', message: c.errors.join(' ') || 'No code found.' });
-    if (c.language && toTraceLanguage(c.language) !== 'python') {
+    const lang = editorCodeLang(c.language) ?? (c.language ? null : { language: 'python' as const, typescript: false });
+    if (!lang) {
       return setRun({
         kind: 'error',
-        message: `Only Python is supported for now (editor language: ${c.language}). Switch to Python3.`,
+        message: `AlgoTrace supports ${SUPPORTED_LANGUAGES} (editor language: ${c.language}). Switch the editor to one of those.`,
       });
     }
     const meta = c.problem?.meta;
@@ -124,18 +138,19 @@ export function useController() {
     if (isDesign(meta)) {
       const call = parseDesign(meta, testcase);
       if (!call.ok) return setRun({ kind: 'error', message: call.error });
-      job = { code: c.code, methodName: '', args: [], design: call.value };
+      job = { code: c.code, methodName: '', args: [], design: call.value, language: lang.language, typescript: lang.typescript };
     } else {
       if (!meta?.name || !meta.params) {
         return setRun({ kind: 'error', message: 'Problem metadata is missing; cannot tell which method to call.' });
       }
       const parsed = parseTestcase(meta.params, testcase);
       if (!parsed.ok) return setRun({ kind: 'error', message: parsed.error });
-      job = { code: c.code, methodName: meta.name, args: toCallArgs(meta, parsed.value) };
+      job = { code: c.code, methodName: meta.name, args: toCallArgs(meta, parsed.value), language: lang.language, typescript: lang.typescript };
     }
 
     setRun({ kind: 'running' });
-    const out = await client.run(job);
+    const out = await pool.run(job);
+    setTracedLang(lang);
     if (!out.ok) {
       setRun({ kind: 'error', message: out.error });
       if (out.killed) {
@@ -154,9 +169,9 @@ export function useController() {
     setRunMs(out.ms);
     setStep(0);
     setRun({ kind: 'idle' });
-  }, [client, input, refresh]);
+  }, [pool, input, refresh]);
 
-  const stop = useCallback(() => client.kill(), [client]);
+  const stop = useCallback(() => pool.kill(), [pool]);
 
   const cancelProbe = useCallback(() => {
     probeCancelled.current = true;
@@ -180,12 +195,14 @@ export function useController() {
       if (gen === probeGen.current) setProbe(s);
     };
     probeCancelled.current = false;
-    probeClient.current ??= new TracerClient();
+    const lang = editorCodeLang(c.language) ?? { language: 'python' as const, typescript: false };
+    probeClient.current ??= new TracerClient(lang.language);
     const pc = probeClient.current;
     set({ kind: 'running', progress: { points: [], current: null }, code: c.code });
     try {
       const result = await runProbe(pc, {
         code: c.code,
+        lang,
         meta,
         constraints,
         onProgress: (progress) => set({ kind: 'running', progress, code: c.code! }),
@@ -195,7 +212,7 @@ export function useController() {
     } catch (e) {
       set({ kind: 'error', message: e instanceof Error ? e.message : String(e) });
     } finally {
-      pc.kill(); // free the second Pyodide
+      pc.kill(); // free the second tracer
       if (probeClient.current === pc) probeClient.current = null;
     }
   }, [probe.kind, refresh]);
@@ -286,7 +303,11 @@ export function useController() {
     loadJudgeCase,
     autoTrace,
     setAutoTrace,
-    client,
+    /** The tracer that made the current trace (invariants are checked against its last run). */
+    client: pool.get(tracedLang.language),
+    tracedLang,
+    pool,
+    editorLang,
     tabId: () => tabId.current,
     probe,
     startProbe,

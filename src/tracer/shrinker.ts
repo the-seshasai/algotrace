@@ -7,6 +7,7 @@ import { parseDesign } from '../input/design';
 import { toCallArgs } from '../input/manual';
 import { parseTestcase } from '../input/parse';
 import type { Constraints } from '../leetcode/constraints';
+import type { CodeLang } from '../leetcode/language';
 import { isDesign, type ProblemMeta } from '../shared/metadata';
 import type { DesignCall } from '../input/design';
 import type { ArgSpec } from '../input/parse';
@@ -24,6 +25,9 @@ export type Outcome =
 export interface JudgeInput {
   code: string;
   reference: string;
+  /** Languages of the code and of the reference (they may differ: JS code, Python reference). Default Python. */
+  codeLang?: CodeLang;
+  refLang?: CodeLang;
   meta: ProblemMeta;
   unordered: boolean;
 }
@@ -50,7 +54,8 @@ export async function judgeOnce(runner: ProbeRunner, j: JudgeInput, testcase: st
     call = { methodName: j.meta.name!, args: toCallArgs(j.meta, parsed.value) };
   }
   const opts = { ...call, recordBudget: 0, countBudget: BUDGET, timeoutMs: 10_000 };
-  const ref = await runner.run({ ...opts, code: j.reference });
+  const as = (l: CodeLang | undefined) => (l ? { language: l.language, typescript: l.typescript } : {});
+  const ref = await runner.run({ ...opts, ...as(j.refLang), code: j.reference });
   if (!ref.ok) return { kind: 'invalid', why: `reference: ${ref.error}`, cause: 'reference' };
   if (ref.trace.status !== 'ok') {
     return {
@@ -60,7 +65,7 @@ export async function judgeOnce(runner: ProbeRunner, j: JudgeInput, testcase: st
     };
   }
   const refOut = resultOf(ref.trace);
-  const user = await runner.run({ ...opts, code: j.code });
+  const user = await runner.run({ ...opts, ...as(j.codeLang), code: j.code });
   if (!user.ok) return { kind: 'invalid', why: user.error, cause: 'slow' };
   if (user.trace.status === 'exception') return { kind: 'crash', error: lastLine(user.trace.error), ref: refOut };
   if (user.trace.status !== 'ok') return { kind: 'invalid', why: 'your code did not finish within the budget', cause: 'slow' };

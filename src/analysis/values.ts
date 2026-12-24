@@ -2,6 +2,7 @@
 //   numbers/strings/bools/null as JSON; list/tuple/deque -> array; ListNode -> array of
 //   vals; TreeNode -> LeetCode level order; set -> {$set: sorted}; dict -> {$dict: sorted
 //   [k, v]}; other objects -> {$obj: type, fields}; truncated -> {$truncated: size}.
+import { isJsDisplay } from '../shared/display';
 import { hasEntries, hasFields, hasItems, isListNode, isTreeNode, type Heap } from '../shared/heap';
 import { isRef, type Value } from '../shared/trace';
 
@@ -210,14 +211,15 @@ export function plainEqual(a: Plain, b: Plain, opts: { unordered?: boolean } = {
   return canon(x) === canon(y) || numClose(x, y);
 }
 
-/** Short text for a Plain value, Python-style. */
+/** Short text for a Plain value, in the display language's spelling (None/True or null/true). */
 export function showPlain(x: Plain): string {
-  if (x === null) return 'None';
-  if (typeof x === 'boolean') return x ? 'True' : 'False';
+  const js = isJsDisplay();
+  if (x === null) return js ? 'null' : 'None';
+  if (typeof x === 'boolean') return js ? String(x) : x ? 'True' : 'False';
   if (typeof x === 'string') return JSON.stringify(x);
   if (typeof x === 'number') return String(x);
   if (Array.isArray(x)) return `[${x.map(showPlain).join(', ')}]`;
-  if ('$set' in x) return x.$set.length ? `{${x.$set.map(showPlain).join(', ')}}` : 'set()';
+  if ('$set' in x) return js ? `Set(${x.$set.length}) {${x.$set.map(showPlain).join(', ')}}` : x.$set.length ? `{${x.$set.map(showPlain).join(', ')}}` : 'set()';
   if ('$dict' in x) return `{${x.$dict.map(([k, v]) => `${showPlain(k)}: ${showPlain(v)}`).join(', ')}}`;
   if ('$float' in x) return x.$float;
   if ('$truncated' in x) return `<${x.$truncated} items, truncated>`;

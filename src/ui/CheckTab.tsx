@@ -158,7 +158,7 @@ export function CheckTab({ t, onJumpToStep }: Props) {
           value={t.reference}
           onChange={(e) => t.setReference(e.target.value)}
           rows={Math.min(12, Math.max(4, t.reference.split('\n').length))}
-          placeholder={'Paste a brute-force solution with the same method:\n\nclass Solution:\n    def twoSum(self, nums, target):\n        ...'}
+          placeholder={'Paste a brute-force solution with the same method, in Python, JavaScript or TypeScript:\n\nclass Solution:\n    def twoSum(self, nums, target):\n        ...\n\nvar twoSum = function(nums, target) { ... };'}
           spellCheck={false}
           aria-label="Reference solution"
         />

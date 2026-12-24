@@ -15,6 +15,8 @@ export interface ProbeRunner {
 
 export interface ProbeOptions {
   code: string;
+  /** Which tracer runs the code (default Python). */
+  lang?: import('../leetcode/language').CodeLang;
   meta: ProblemMeta;
   constraints: Constraints;
   perRunBudget?: number; // line runs per probe run
@@ -78,6 +80,7 @@ export async function runProbe(runner: ProbeRunner, o: ProbeOptions): Promise<Pr
       }
       const out = await runner.run({
         code: o.code,
+        ...(o.lang ? { language: o.lang.language, typescript: o.lang.typescript } : {}),
         methodName: o.meta.name,
         args: toCallArgs(o.meta, parsed.value),
         recordBudget: 0,

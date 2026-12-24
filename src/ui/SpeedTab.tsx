@@ -1,5 +1,6 @@
 // "Why is this slow?" — findings, hot lines, and the complexity probe.
-import { estimateComplexity, LIMITS, type ComplexityEstimate, type ProbePoint } from '../analysis/complexity';
+import type { Language } from '../shared/trace';
+import { estimateComplexity, limitsFor, type ComplexityEstimate, type ProbePoint } from '../analysis/complexity';
 import { hotLines } from '../analysis/hotLines';
 import { fmtCount, speedFindings } from '../analysis/speedSummary';
 import type { Trace } from '../shared/trace';
@@ -23,8 +24,9 @@ const STOPPED: Record<string, string> = {
   invalid_inputs: "The generated inputs don't fit this problem's rules (your code raised errors on them).",
 };
 
-function Chart({ points, est }: { points: ProbePoint[]; est: ComplexityEstimate | null }) {
+function Chart({ points, est, lang }: { points: ProbePoint[]; est: ComplexityEstimate | null; lang: Language | undefined }) {
   if (points.length < 2) return null;
+  const LIMITS = limitsFor(lang);
   const W = 300, H = 150, P = 28;
   const maxX = Math.max(est?.maxN ?? 0, ...points.map((p) => p.n));
   const maxY = Math.max(est?.projectedAtMax && Number.isFinite(est.projectedAtMax) ? est.projectedAtMax : 0, LIMITS.risky, ...points.map((p) => p.events));
@@ -61,7 +63,7 @@ export function SpeedTab({ trace, code, probe, onStartProbe, onCancelProbe, onJu
   const running = probe.kind === 'running' ? probe : null;
   const points = done?.result.points ?? running?.progress.points ?? [];
   const plan = done?.result.plan ?? null;
-  const est = done && plan ? estimateComplexity(done.result.points, plan.maxN) : null;
+  const est = done && plan ? estimateComplexity(done.result.points, plan.maxN, trace?.language) : null;
   const findings = speedFindings(trace, code, est, plan ? plan.unit : 'n');
   const lines = code.split('\n');
   // Only meaningful when the trace did real work (a tiny failing input isn't "hot").
@@ -98,7 +100,7 @@ export function SpeedTab({ trace, code, probe, onStartProbe, onCancelProbe, onJu
           <button onClick={onStartProbe}>{done ? 'Run again' : 'Estimate complexity'}</button>
         )}
       </div>
-      <Chart points={points} est={est} />
+      <Chart points={points} est={est} lang={trace?.language} />
       {done && (
         <div className="muted small">
           {plan

@@ -15,3 +15,27 @@ const MAP: Record<string, Language> = {
 export function toTraceLanguage(monacoId: string | null | undefined): Language | null {
   return monacoId ? (MAP[monacoId.toLowerCase()] ?? null) : null;
 }
+
+/** The tracer to use for a piece of code, and whether it is TypeScript (types get stripped). */
+export interface CodeLang {
+  language: 'python' | 'javascript';
+  typescript: boolean;
+}
+
+/** From the editor's Monaco language id. null: not a language AlgoTrace can trace. */
+export function editorCodeLang(monacoId: string | null | undefined): CodeLang | null {
+  const id = monacoId?.toLowerCase();
+  if (id === 'python' || id === 'python3') return { language: 'python', typescript: false };
+  if (id === 'javascript') return { language: 'javascript', typescript: false };
+  if (id === 'typescript') return { language: 'javascript', typescript: true };
+  return null;
+}
+
+/** Best guess for pasted code (the Check tab's reference solution). */
+export function guessCodeLang(src: string): CodeLang {
+  if (/^\s*(class\s+\w+\s*(\([^)]*\))?\s*:|def\s+\w+\s*\()/m.test(src)) return { language: 'python', typescript: false };
+  const ts = /\binterface\s+\w+|\)\s*:\s*[\w<[\]|]+\s*\{|\w+\s*:\s*(number|string|boolean|void|any|unknown)\b|\b(private|public|readonly)\s+\w+/.test(src);
+  return { language: 'javascript', typescript: ts };
+}
+
+export const SUPPORTED_LANGUAGES = 'Python3, JavaScript and TypeScript';

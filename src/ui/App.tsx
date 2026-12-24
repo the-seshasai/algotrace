@@ -7,6 +7,7 @@ import { indexUsage } from '../analysis/pointers';
 import { firstWrongOp, opAtStep, opViews } from '../analysis/ops';
 import { OpsTimeline } from './OpsTimeline';
 import { isDesign } from '../shared/metadata';
+import { setDisplayLanguage } from '../shared/display';
 import { toLeetCode } from './format';
 import { CodeView } from './CodeView';
 import { JudgeBanner } from './JudgeBanner';
@@ -29,6 +30,8 @@ type Tab = 'structures' | 'variables' | 'recursion' | 'speed' | 'check';
 
 export function App() {
   const c = useController();
+  // Values are spelled like the traced language (None/True or null/true).
+  setDisplayLanguage(c.trace?.language ?? c.editorLang?.language);
   const steps = c.trace?.steps ?? [];
   const pb = usePlayback(steps.length, c.step, c.setStep);
   const [tab, setTab] = useState<Tab>('structures');

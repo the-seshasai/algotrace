@@ -18,8 +18,18 @@ export interface ComplexityEstimate {
   usedPoints: number;
 }
 
+import type { Language } from '../shared/trace';
+
 /** Rough limits for line runs on LeetCode's CPython (whole test, not per line). */
 export const LIMITS = { ok: 1e7, risky: 1e8 };
+
+/**
+ * Per language. LeetCode runs JavaScript/TypeScript on V8, which runs simple lines far faster
+ * than CPython; 10x is a deliberately cautious estimate, not a measurement.
+ */
+export function limitsFor(lang: Language | undefined): { ok: number; risky: number } {
+  return lang === 'javascript' ? { ok: 1e8, risky: 1e9 } : LIMITS;
+}
 
 function linreg(xs: number[], ys: number[]): { slope: number; intercept: number; r2: number } {
   const n = xs.length;
@@ -46,12 +56,13 @@ export function labelFor(k: number): ComplexityLabel {
   return `O(n^${k.toFixed(1)})`;
 }
 
-export function verdictFor(events: number | null): ComplexityEstimate['verdict'] {
+export function verdictFor(events: number | null, lang?: Language): ComplexityEstimate['verdict'] {
   if (events === null || !Number.isFinite(events)) return 'unknown';
-  return events <= LIMITS.ok ? 'ok' : events <= LIMITS.risky ? 'risky' : 'too_slow';
+  const L = limitsFor(lang);
+  return events <= L.ok ? 'ok' : events <= L.risky ? 'risky' : 'too_slow';
 }
 
-export function estimateComplexity(points: ProbePoint[], maxN: number): ComplexityEstimate | null {
+export function estimateComplexity(points: ProbePoint[], maxN: number, lang?: Language): ComplexityEstimate | null {
   const sorted = [...points].sort((a, b) => a.n - b.n);
   // Ignore tiny runs dominated by constant setup, and capped runs (only lower bounds).
   const usable = sorted.filter((p) => !p.capped && p.events >= 20);
@@ -89,7 +100,7 @@ export function estimateComplexity(points: ProbePoint[], maxN: number): Complexi
     exponential,
     projectedAtMax: projected,
     maxN,
-    verdict: verdictFor(projected),
+    verdict: verdictFor(projected, lang),
     usedPoints: fit.length,
   };
 }

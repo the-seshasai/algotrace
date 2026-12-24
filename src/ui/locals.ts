@@ -8,11 +8,13 @@ import { isRef, type Value } from '../shared/trace';
 const NODE_TYPES = new Set(['ListNode', 'TreeNode', 'Node']);
 
 export function frameLocals(locals: Record<string, Value>, heap: Heap): Record<string, Value> {
-  const self = locals.self;
-  if (!self || !isRef(self)) return locals;
+  // Python's `self`, JavaScript's `this`.
+  const key = 'self' in locals ? 'self' : 'this' in locals ? 'this' : null;
+  const self = key ? locals[key] : undefined;
+  if (!key || !self || !isRef(self)) return locals;
   const obj = heap[self.ref];
   if (!obj || !hasFields(obj) || NODE_TYPES.has(obj.t)) return locals;
-  const { self: _self, ...rest } = locals;
-  const fields = Object.fromEntries(Object.entries(obj.fields).map(([k, v]) => [`self.${k}`, v]));
+  const { [key]: _self, ...rest } = locals;
+  const fields = Object.fromEntries(Object.entries(obj.fields).map(([k, v]) => [`${key}.${k}`, v]));
   return { ...fields, ...rest };
 }

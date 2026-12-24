@@ -10,7 +10,8 @@ failures:
   repeated subproblems, too-slow complexity)
 - Failed Submit: auto-capture the failing test case and trace it
 
-Language support: Python first (fully in-browser via Pyodide). JavaScript next.
+Language support: Python (Pyodide), JavaScript and TypeScript (QuickJS), all in the browser.
+Java/C++ later.
 Java/C++ later via an optional backend using the SAME trace format.
 
 ## Tech stack
@@ -46,7 +47,8 @@ Side panel (React)
       call stack, structure renderers, recursion tree, heat map
 
 Tracer worker (one per language)
- └─ python: Pyodide + harness.py using sys.settrace → emits Trace JSON
+ ├─ python: Pyodide + harness.py using sys.settrace → emits Trace JSON
+ └─ javascript: QuickJS (wasm) + instrument.ts hooks + runtime.js → same Trace JSON
 ```
 
 **Golden rule: the tracer only records. Everything else (visuals, WA, TLE) is pure
@@ -131,6 +133,36 @@ interface Trace {
   with harness.py silently replaced the harness's `_build`.
 - Speed numbers: Pyodide + tracer counts ~1M lines/s (recordBudget 0), ~0.6M/s while
   recording. Speed verdicts use line runs, not wall time (≤1e7 ok, ≤1e8 risky).
+
+## JavaScript / TypeScript tracer (`src/tracer/js/`)
+- MV3's CSP bans `eval`/`new Function` on extension pages, so user JS runs in **QuickJS
+  compiled to wasm** (`quickjs-emscripten-core` + `@jitl/quickjs-wasmfile-release-sync`, bundled
+  by Vite; never a CDN) inside `javascript.worker.ts`. Fresh runtime per job, 256 MB memory cap,
+  stack limit, and an interrupt deadline as a safety net behind the line budget.
+- `instrument.ts` (acorn) inserts hooks as text at exact positions and NEVER adds newlines, so
+  line numbers stay the editor's: `__t.L(line)&&__t.S(()=>({vars}))` before each statement in a
+  function and in loop tests; enter/exit wrappers on every function; `return __t.R(f,(x))`;
+  `__t.K(e)` at the top of each catch (rethrows the stop signal, so user try/catch can't swallow
+  it). Test-less loops (`for(;;)`, for-of/in) also get a hook at the start of the body, or an
+  empty `for(;;){}` would never be counted. Never wrap a label's body (`continue outer`).
+- Snapshots: params/catch params and `var` declared earlier are read directly; `let`/`const`
+  only once declared, through `__t.tv(() => x)` (TDZ-safe); variables from enclosing functions
+  only if this function references them; `this` (guarded, it throws before `super()`). The
+  snapshot closure is only created when recording or loop-hashing, so counting stays fast.
+- `runtime.js` mirrors harness.py's limits and output (version 3). JS `Map` and plain objects
+  are `dict`, `Set` is `set`, class instances are fields with the constructor name (`_Node` is
+  shown as `Node`). `undefined` is `{t:"none", v:"undefined"}`, `null` is `{t:"none", v:null}`.
+  LeetCode helpers (`ListNode`, `TreeNode`, `_Node`, `console`) are set as configurable global
+  properties so a solution may declare its own `class ListNode`. Top-level `class`/`let` are not
+  on `globalThis`, so the instrumented code ends with `__t.exp({...})` handing them over.
+- TypeScript: `sucrase` strips types (keeps lines). `async`/generator functions: refused clearly.
+- Not provided yet: LeetCode's preloaded JS libraries (lodash, `@datastructures-js/*`); a
+  ReferenceError for them gets a hint. Which libraries/versions LeetCode really ships is not
+  confirmed (its help page refuses automated fetches).
+- Speed (Node QuickJS): ~1.5M lines/s counting only, ~1.0M/s while recording. Loop-state
+  counts use a Map (`Object.keys(...).length` per hashed line made it 6x slower).
+- Speed verdict limits for JavaScript are 10x Python's (`limitsFor`): V8 vs CPython, a cautious
+  estimate, not measured. Invariants (checker) are Python-only for now.
 
 ## LeetCode endpoints (confirmed on the live site, 2026-12-22)
 Real samples live in `tests/fixtures/judge/`; parsing is in `src/leetcode/judge.ts`.

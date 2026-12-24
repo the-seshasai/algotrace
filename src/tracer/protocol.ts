@@ -8,6 +8,8 @@ export interface TraceJob {
   args: ArgSpec[];
   /** Design problems: build the class and run these ops instead of calling methodName. */
   design?: DesignCall;
+  /** JavaScript tracer only: strip TypeScript types first. */
+  typescript?: boolean;
   recordBudget: number;
   countBudget: number;
 }

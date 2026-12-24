@@ -9,7 +9,8 @@ import { explain } from '../llm/explain';
 import { DEFAULT_SETTINGS, loadSettings, onSettingsChange, type ExplainSettings } from '../llm/settings';
 import { parseConstraints } from '../leetcode/constraints';
 import type { Frame } from '../shared/trace';
-import { TracerClient } from '../tracer/client';
+import { TracerPool } from '../tracer/client';
+import { editorCodeLang, guessCodeLang } from '../leetcode/language';
 import type { CheckOutcome } from '../tracer/protocol';
 import { isDesign } from '../shared/metadata';
 import { opViews } from '../analysis/ops';
@@ -49,7 +50,7 @@ export function useCheckTools(c: Controller) {
   const [settings, setSettings] = useState<ExplainSettings>(DEFAULT_SETTINGS);
   const [explainState, setExplainState] = useState<ExplainState>({ kind: 'idle' });
   const explainAbort = useRef<AbortController | null>(null);
-  const helper = useRef<TracerClient | null>(null);
+  const helper = useRef<TracerPool | null>(null);
   const cancelled = useRef(false);
 
   // Per-problem saved state.
@@ -96,14 +97,24 @@ export function useCheckTools(c: Controller) {
     const meta = ctx?.problem?.meta;
     const design = isDesign(meta);
     if (!ctx?.code || !meta || (!design && (!meta.name || !meta.params))) return { error: 'Need your code and the problem metadata.' } as const;
-    const cls = design ? meta.classname! : 'Solution';
-    if (!new RegExp(`class\\s+${cls}\\b`).test(reference)) {
-      return { error: `Paste a reference solution (a class ${cls} with the same ${design ? 'methods' : 'method'}) first.` } as const;
+    const codeLang = editorCodeLang(ctx.language) ?? { language: 'python' as const, typescript: false };
+    const refLang = guessCodeLang(reference);
+    if (!reference.trim()) return { error: 'Paste a reference solution first (Python, JavaScript or TypeScript).' } as const;
+    // Python needs `class Solution` / the design class; JavaScript the function / class by name.
+    const name = design ? meta.classname! : meta.name!;
+    const found = refLang.language === 'python'
+      ? new RegExp(`class\\s+${design ? name : 'Solution'}\\b`).test(reference)
+      : new RegExp(`\\b(function|class|var|let|const)\\s+${name}\\b`).test(reference);
+    if (!found) {
+      const what = refLang.language === 'python'
+        ? `a class ${design ? name : 'Solution'} with the same ${design ? 'methods' : 'method'}`
+        : design ? `a class ${name} (or function ${name}) with the same methods` : `a function ${name}`;
+      return { error: `Your reference doesn't define ${what}.` } as const;
     }
-    helper.current ??= new TracerClient();
+    helper.current ??= new TracerPool();
     return {
       runner: helper.current,
-      judge: { code: ctx.code, reference, meta, unordered },
+      judge: { code: ctx.code, reference, meta, unordered, codeLang, refLang },
       constraints: parseConstraints(ctx.problem?.constraintItems ?? [], design ? [] : (meta.params ?? [])),
     } as const;
   }, [c, reference, unordered]);
@@ -188,6 +199,7 @@ export function useCheckTools(c: Controller) {
       trace: t,
       ...(focus ? { focus } : {}),
       problemTitle: c.ctx?.problem?.title,
+      language: c.tracedLang.language === 'python' ? 'Python' : c.tracedLang.typescript ? 'TypeScript' : 'JavaScript',
       ...(t.ops ? { ops: opViews(t, toLeetCode, expected) } : {}),
     });
   };
@@ -237,6 +249,9 @@ export function useCheckTools(c: Controller) {
 
   const checkInvariants = async () => {
     const exprs = invariants.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
+    if (c.tracedLang.language !== 'python') {
+      return setInvariantCheck({ ok: false, error: 'Invariants work for Python traces only for now.' });
+    }
     if (exprs.length === 0) return setInvariantCheck({ ok: false, error: 'Write one Python expression per line, e.g. l <= r' });
     setInvariantCheck('running');
     setInvariantCheck(await c.client.checkInvariants(exprs));
