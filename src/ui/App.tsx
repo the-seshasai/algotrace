@@ -3,6 +3,7 @@ import { diffSteps } from '../analysis/diff';
 import { buildRecursionTree } from '../analysis/recursion';
 import { CallStack } from './CallStack';
 import { unionGraph, type GraphModel } from '../analysis/graphs';
+import { indexUsage } from '../analysis/pointers';
 import { CodeView } from './CodeView';
 import { JudgeBanner } from './JudgeBanner';
 import { SpeedTab } from './SpeedTab';
@@ -33,6 +34,7 @@ export function App() {
   useEffect(() => setMarking(null), [c.step]);
 
   const listSlots = useMemo(() => layoutLinkedLists(c.trace?.steps ?? []), [c.trace]);
+  const indexUse = useMemo(() => indexUsage(c.tracedCode), [c.tracedCode]);
   const recTree = useMemo(() => buildRecursionTree(c.trace?.steps ?? []), [c.trace]);
   const recLayout = useMemo(() => layoutCallTree(recTree), [recTree]);
   const hasRecursion = recTree.nodes.size > 1;
@@ -162,7 +164,7 @@ export function App() {
                 <span className="tab-frame muted">{frame && `in ${frame.func}()`}</span>
               </nav>
               <div className="tab-body">
-                {tab === 'structures' && <StructurePanel step={cur} prev={prev} frameIdx={frameIdx} listSlots={listSlots} graphUnion={graphUnion} />}
+                {tab === 'structures' && <StructurePanel step={cur} prev={prev} frameIdx={frameIdx} listSlots={listSlots} graphUnion={graphUnion} indexUse={indexUse} />}
                 {tab === 'variables' && frame && (
                   <>
                     <ValueTree

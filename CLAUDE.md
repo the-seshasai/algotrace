@@ -144,9 +144,11 @@ Real samples live in `tests/fixtures/judge/`; parsing is in `src/leetcode/judge.
 ## UI principles
 - The user's problem is "my idea is right but I can't see where the code disagrees
   with it". Favor clarity over completeness.
-- Arrays: boxes with index labels; int locals whose names look like pointers
-  (i, j, k, l, r, lo, hi, left, right, mid, start, end, slow, fast) and whose values
-  are valid indices are drawn as arrows under the array.
+- Arrays: boxes with index labels; int locals the code subscripts a sequence with
+  (`nums[write]`, `s[a:b]`, `for k in range(len(arr))`, `enumerate`) are drawn as arrows under
+  that sequence, whatever they are called (`indexUsage` reads the source). Names that look like
+  pointers (i, j, k, l, r, lo, hi, left, right, mid, start, end, slow, fast) are the fallback
+  when the code never subscripts with them. Only valid indices (0..len) get an arrow.
 - Linked lists: nodes + arrows, cycles shown; pointer variables labelled on nodes.
 - Trees: tidy layout in SVG; current node highlighted.
 - Graphs: Cytoscape, visited/queue/stack state coloured.

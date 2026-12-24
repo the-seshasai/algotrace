@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { classify } from '../src/analysis/classify';
 import { changedSlots, diffSteps } from '../src/analysis/diff';
-import { indexPointers, looksLikeIndexName, nodeLabels } from '../src/analysis/pointers';
+import { indexPointers, indexUsage, looksLikeIndexName, nodeLabels } from '../src/analysis/pointers';
 import { buildRecursionTree, repeatedCalls } from '../src/analysis/recursion';
 import type { Heap } from '../src/shared/heap';
 import type { Trace, Value } from '../src/shared/trace';
@@ -56,6 +56,56 @@ describe('pointers', () => {
     const p = indexPointers({ nums: ref('nums'), trip: ref('trip'), i: int(1), r: int(5), x: int(2), j: int(-1) }, heap);
     expect(p.get('nums')).toEqual([{ name: 'i', index: 1 }, { name: 'r', index: 5 }]);
     expect(p.has('trip')).toBe(false);
+  });
+
+  it('reads index variables from how the code subscripts', () => {
+    const u = indexUsage(`
+class Solution:
+    def moveZeroes(self, nums, s):
+        write = 0  # nums[fake] in a comment
+        note = "s[fake2]"
+        for read in range(len(nums)):
+            if nums[read] != 0:
+                nums[write], nums[read] = nums[read], nums[write]
+                write += 1
+        for pos, ch in enumerate(s):
+            pass
+        best = s[a + 1:b]
+        x = grid[row][col] + self.dp[n] + nums[nums[q]]
+`);
+    expect([...(u.get('write') ?? [])]).toEqual(['nums']);
+    expect([...(u.get('read') ?? [])]).toEqual(['nums']);
+    expect([...(u.get('pos') ?? [])]).toEqual(['s']);
+    expect([...(u.get('a') ?? [])]).toEqual(['s']);
+    expect([...(u.get('b') ?? [])]).toEqual(['s']);
+    expect([...(u.get('row') ?? [])]).toEqual(['grid']);
+    expect(u.has('col')).toBe(false); // indexes a row of grid, not grid
+    expect([...(u.get('n') ?? [])]).toEqual(['self.dp']);
+    expect([...(u.get('q') ?? [])]).toEqual(['nums']);
+    expect(u.has('fake')).toBe(false);
+    expect(u.has('fake2')).toBe(false);
+    expect(u.has('len')).toBe(false);
+  });
+
+  it('draws any variable the code indexes with, under the array it indexes', () => {
+    const heap: Heap = {
+      nums: { t: 'list', items: [int(0), int(1), int(0), int(3)] },
+      out: { t: 'list', items: [int(0), int(0), int(0), int(0), int(0), int(0)] },
+    };
+    const locals = { nums: ref('nums'), out: ref('out'), write: int(2), count: int(3), i: int(1) };
+    // Without code: only the pointer-like name `i` gets an arrow, under the longest list.
+    expect(indexPointers(locals, heap).get('out')).toEqual([{ name: 'i', index: 1 }]);
+    // With code: `write` indexes nums; `count` is never a subscript, so it gets none.
+    const u = indexUsage('nums[write] = nums[i]\nout[i] = 1\n');
+    const p = indexPointers(locals, heap, u);
+    expect(p.get('nums')).toEqual([{ name: 'write', index: 2 }, { name: 'i', index: 1 }]);
+    expect(p.get('out')).toEqual([{ name: 'i', index: 1 }]);
+  });
+
+  it('skips an index that is out of range for the array it indexes', () => {
+    const heap: Heap = { nums: { t: 'list', items: [int(1), int(2)] } };
+    const p = indexPointers({ nums: ref('nums'), k: int(7) }, heap, indexUsage('nums[k]'));
+    expect(p.has('nums')).toBe(false);
   });
 
   it('attaches to strings', () => {

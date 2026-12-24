@@ -19,8 +19,8 @@ the problem. It shows how every variable, array, linked list, tree and graph cha
 helps you see where your code stops doing what you meant it to do.
 
 - **Step through your code**: play, pause and scrub through every line it ran.
-- **See your data structures**: arrays with `i` / `j` / `left` / `right` pointers drawn
-  as arrows, linked lists (cycles included), trees, grids, dicts, sets and graphs.
+- **See your data structures**: arrays with your index variables (`i`, `left`, `write`,
+  whatever your code indexes with) drawn as arrows, linked lists (cycles included), trees, grids, dicts, sets and graphs.
 - **Wrong Answer?** Mark the value you expected and find the line where the code went
   another way. You can also shrink the failing input to the smallest one that still fails.
 - **Time Limit Exceeded?** See the hottest lines, infinite loops, repeated recursive

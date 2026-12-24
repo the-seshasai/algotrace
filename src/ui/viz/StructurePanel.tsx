@@ -5,7 +5,7 @@ import { detectGraph, searchState, type GraphModel } from '../../analysis/graphs
 import { useState } from 'react';
 import { GraphView } from './GraphView';
 import { changedSlots, diffSteps } from '../../analysis/diff';
-import { indexPointers, nodeLabels } from '../../analysis/pointers';
+import { indexPointers, nodeLabels, type IndexUsage } from '../../analysis/pointers';
 import { hasEntries, hasItems, isTreeNode, refOf, type Heap } from '../../shared/heap';
 import { isRef, type Step, type Value } from '../../shared/trace';
 import { preview } from '../format';
@@ -25,6 +25,8 @@ interface Props {
   listSlots: Map<string, Slot>;
   /** Union of a graph local over the whole trace (memoised by the caller). */
   graphUnion: (name: string) => GraphModel | null;
+  /** Which variables the traced code indexes sequences with (memoised by the caller). */
+  indexUse: IndexUsage;
 }
 
 /** All ListNodes reachable from the given starting refs, in walk order. */
@@ -58,7 +60,7 @@ function subtreeContains(root: string, targets: Set<string>, heap: Heap): boolea
   return false;
 }
 
-export function StructurePanel({ step, prev, frameIdx, listSlots, graphUnion }: Props) {
+export function StructurePanel({ step, prev, frameIdx, listSlots, graphUnion, indexUse }: Props) {
   const [asTable, setAsTable] = useState<Set<string>>(new Set());
   const frame = step.stack[frameIdx];
   if (!frame) return <div className="muted">No frame.</div>;
@@ -66,7 +68,7 @@ export function StructurePanel({ step, prev, frameIdx, listSlots, graphUnion }: 
   const locals = frameLocals(frame.locals, heap);
   const diff = diffSteps(prev, step, frame.frameId);
   const flashKey = step.i;
-  const pointers = indexPointers(locals, heap);
+  const pointers = indexPointers(locals, heap, indexUse);
   const labels = nodeLabels(locals, heap);
   const kinds = new Map<string, Kind>(Object.entries(locals).map(([n, v]) => [n, classify(v, heap)]));
   const slotsChanged = (v: Value) => {
