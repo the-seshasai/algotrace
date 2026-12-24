@@ -1,28 +1,231 @@
 # LeetCode Visual Debugger
 
-Chrome extension (MV3) that traces your LeetCode Python solution line by line in a side
-panel. See [CLAUDE.md](CLAUDE.md) for the architecture and the Trace format.
+A Chrome extension that runs your LeetCode solution step by step, in a side panel next to
+the problem. It shows how every variable, array, linked list, tree and graph changes, and
+helps you see where your code stops doing what you meant it to do.
 
-## Develop
+- **Step through your code**: play, pause and scrub through every line it ran.
+- **See your data structures**: arrays with `i` / `j` / `left` / `right` pointers drawn
+  as arrows, linked lists (cycles included), trees, grids, dicts, sets and graphs.
+- **Wrong Answer?** Mark the value you expected and find the line where the code went
+  another way. You can also shrink the failing input to the smallest one that still fails.
+- **Time Limit Exceeded?** See the hottest lines, infinite loops, repeated recursive
+  calls (missing memoization), and an estimate of your solution's complexity.
+- **Failed a Submit?** The failing test case is picked up automatically, ready to trace.
+- **Runs on your computer.** Your code runs in the browser (Python compiled to
+  WebAssembly). Nothing is uploaded, except to Claude when you click *Explain*, which is
+  optional.
+
+> **Language:** Python 3 only for now (pick **Python3** in LeetCode's language menu).
+> JavaScript is planned next.
+
+---
+
+## Install
+
+The extension isn't on the Chrome Web Store yet, so you build it and load it yourself.
+You need [Node.js](https://nodejs.org/) 20 or newer and Git.
+
+```bash
+git clone https://github.com/the-seshasai/leetcode-visual-debugger.git
+cd leetcode-visual-debugger
+npm install
+npm run build
+```
+
+Then load it in Chrome:
+
+1. Open `chrome://extensions`.
+2. Turn on **Developer mode** (top right).
+3. Click **Load unpacked** and choose the `dist/chrome-mv3` folder.
+4. Optional: pin the extension from the puzzle-piece menu so its icon stays in the
+   toolbar.
+
+To update: `git pull`, `npm run build`, click ↻ on the extension's card in
+`chrome://extensions`, then refresh any open LeetCode tabs.
+
+---
+
+## Quick start
+
+1. Open any problem on [leetcode.com](https://leetcode.com/problemset/) and choose
+   **Python3**.
+2. Click the extension icon. The side panel opens with your code and the problem's
+   first example already loaded.
+3. Click **Trace**.
+4. Use the step controls to move through the run:
+
+   | Control | Keyboard |
+   |---|---|
+   | ⏮ first step / ⏭ last step | |
+   | ◀ previous step / ▶\| next step | ← / → |
+   | Play / pause | Space |
+   | The slider | drag to any step |
+
+   The current line is highlighted in the code view. Whatever changed since the previous
+   step is highlighted too.
+
+**Tip:** press **Alt+Shift+D** on a problem page to dock the panel inside the page
+instead of Chrome's side panel. Press it again, or click ×, to close it.
+
+---
+
+## The panel
+
+### Input
+
+- **Example** menu: switch between the problem's examples.
+- The text box holds one line per parameter, in LeetCode's format (`[2,7,11,15]`, `9`,
+  `[1,2,null,3]` for a tree…). Edit it to try your own case. The parameter names and
+  types are shown above it.
+- **Reload from page**: after you change your code in LeetCode's editor, click this to
+  pick up the new version.
+- **Stop**: ends a trace that's taking too long.
+
+Under the input you'll see your result, the expected result (when known) and whether
+they match.
+
+### Tabs
+
+| Tab | What it shows |
+|---|---|
+| **Structures** | Your data drawn as pictures: arrays with pointer arrows, 2-D grids, linked lists, trees (current node highlighted), dicts and sets. Graphs, whether an adjacency list or a list of edges, are drawn with visited nodes, the queue or stack, and the current node coloured. |
+| **Variables** | Every local variable in the current function, in a tree you can expand. Click 🎯 next to a value to add an *expectation marker* (see below). |
+| **Recursion** | Shown only for recursive code. The tree of calls, with calls that repeat the same arguments highlighted, a sign of missing memoization. |
+| **Speed** | Why your code is slow: see *Time Limit Exceeded* below. |
+| **Check** | Tools for wrong answers: see *Wrong Answer* below. |
+
+Next to the tabs you'll also find the **Call stack** (click a frame to look at its
+variables) and **Printed**, which holds anything your code wrote with `print()`.
+
+---
+
+## Debugging a Wrong Answer
+
+All of these are on the **Check** tab.
+
+**Expectation markers**: "at this point, `count` should be 3." In the Variables tab,
+click 🎯 next to a variable, type the value you expected and click **Add marker**. The
+Check tab then tells you the first step where the real value differs, and the line that
+set it. That's the line to look at.
+
+**Invariants**: rules that should always be true. Type one Python expression per line,
+for example:
+
+```text
+l <= r
+len(stack) <= len(s)
+```
+
+They're checked at every step, and you're shown the first step where one turned false.
+
+**Reference solution**: paste a simple brute-force solution that uses the same method
+name, then:
+- **Compare on current input** runs both and shows whether they agree.
+- **Shrink failing input** looks for the smallest input where your answer and the
+  reference disagree. Click **Trace this input** to step through it, or **Copy for LeetCode** to
+  copy it, then paste it into LeetCode's *Testcase → Source* tab to run it there.
+
+**Edge cases**: **Run edge cases** tries inputs built from the problem's constraints
+(smallest sizes, largest values, duplicates, negatives…) and lists the ones where your
+code crashed, was too slow, or (with a reference solution) disagreed.
+
+**Explain (Claude)**: optional. One click sends your code, the failing input and a
+summary of the trace to Claude, which explains which assumption the input breaks. See
+[Explain setup](#optional-explain-with-claude).
+
+---
+
+## Debugging Time Limit Exceeded
+
+Open the **Speed** tab after a trace.
+
+- **Summary**: whether the run looks like an infinite loop (the same state repeating),
+  repeated subproblems in recursion, or just too much work for the input size. Click
+  **Go to line N** to jump there.
+- **Hottest lines**: how many times each line ran. The code view turns into a heat map
+  while this tab is open.
+- **Complexity estimate**: **Estimate complexity** runs your code on growing inputs and
+  estimates its growth (O(n), O(n²), O(2ⁿ)…), compared with the problem's size limits.
+
+An endless loop won't freeze anything: tracing stops after a fixed number of steps and
+the panel tells you what it found.
+
+---
+
+## Run and Submit results
+
+When you click **Run** or **Submit** on LeetCode, the panel shows the result in a banner
+at the top:
+
+- For a **Wrong Answer, Runtime Error or TLE**, the failing test case is loaded for you.
+  Click **Trace this input**, or tick **Auto-trace failures** to start tracing right away.
+- The expected output from LeetCode is used to mark your result right or wrong.
+
+The extension only reads the results of actions you take. It never runs or submits
+anything on LeetCode by itself.
+
+---
+
+## Optional: Explain with Claude
+
+*Explain* is turned off until you set it up, and it uses your own
+[Claude API key](https://console.anthropic.com/settings/keys).
+
+1. In `chrome://extensions`, open the extension's **Details → Extension options** (or
+   click **Set up Explain** on the Check tab).
+2. Tick **Enable the Explain button**, paste your API key, pick a model and effort level, and click
+   **Save**.
+3. On the Check tab, click **show what will be sent** to see the exact text, then
+   **Explain this failure**.
+
+- The key is stored only in this browser (`chrome.storage.local`). Click **Remove key**
+  to delete it.
+- Nothing is sent until you click the button, and only to `api.anthropic.com`.
+- Usage is billed to your Anthropic account. A single explanation usually costs a few
+  cents on the default model.
+
+---
+
+## Privacy
+
+- Your code and inputs are traced inside your browser. No server of ours is involved.
+- The extension reads only leetcode.com pages: your editor's code, the problem details,
+  and the results of the Runs and Submits you make.
+- The only other network call is *Explain*, and only when you click it.
+
+---
+
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| "Only Python is supported" | Switch LeetCode's language menu to **Python3**, then click **Reload from page**. |
+| The panel says it can't find the editor or problem | Refresh the LeetCode tab. LeetCode may also have changed its page; please open an issue. |
+| "Extension context invalidated" after updating | Refresh the LeetCode tab after reloading the extension. |
+| My edit isn't being traced | Click **Reload from page**. |
+| The first trace is slow | The first trace loads the Python runtime (a few seconds). Later traces are fast. |
+| A large input says *truncated* | Containers over 200 items are shortened in the views to keep things fast. Try a smaller input. |
+
+---
+
+## For developers
 
 ```bash
 npm install        # also copies Pyodide into public/pyodide
-npm test           # Vitest: input parser + harness running in real Pyodide
+npm run dev        # dev build with reload
+npm test           # Vitest (includes the Python tracer running in real Pyodide)
 npm run compile    # type-check
-npm run build      # -> dist/chrome-mv3
+npm run build      # production build -> dist/chrome-mv3
 ```
 
-## Load in Chrome
+[CLAUDE.md](CLAUDE.md) describes the architecture, the trace format the tracer
+produces, and the LeetCode endpoints the extension reads. In short:
 
-1. `npm run build`
-2. Open `chrome://extensions`, turn on **Developer mode**.
-3. **Load unpacked** → choose `dist/chrome-mv3`.
-4. Open a problem on leetcode.com (reload the tab if it was already open), pick
-   **Python3**, then click the extension's toolbar icon to open the side panel.
+- The Python tracer only records each step.
+- Everything else (visuals, wrong-answer and slow-code analysis) is a pure function over
+  that recording.
+- All LeetCode-specific code lives in `src/leetcode/`.
 
-Tip: **Alt+Shift+D** on a LeetCode problem page docks the panel inside the page
-(press again or click × to close).
-
-Optional: **Explain** (Check tab) asks Claude which assumption your code's failing input
-breaks. Turn it on and add your own Claude API key on the extension's options page
-(`chrome://extensions` → Details → Extension options). Nothing is sent until you click it.
+Built with [WXT](https://wxt.dev/), React, TypeScript, [Pyodide](https://pyodide.org/)
+and [Cytoscape.js](https://js.cytoscape.org/).
