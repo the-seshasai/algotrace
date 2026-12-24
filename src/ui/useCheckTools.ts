@@ -102,7 +102,7 @@ export function useCheckTools(c: Controller) {
     if (!reference.trim()) return { error: 'Paste a reference solution first (Python, JavaScript or TypeScript).' } as const;
     // Python needs `class Solution` / the design class; JavaScript the function / class by name.
     const name = design ? meta.classname! : meta.name!;
-    const found = refLang.language === 'python'
+    const found = refLang.language === 'python' || refLang.language === 'cpp'
       ? new RegExp(`class\\s+${design ? name : 'Solution'}\\b`).test(reference)
       : new RegExp(`\\b(function|class|var|let|const)\\s+${name}\\b`).test(reference);
     if (!found) {
@@ -199,7 +199,7 @@ export function useCheckTools(c: Controller) {
       trace: t,
       ...(focus ? { focus } : {}),
       problemTitle: c.ctx?.problem?.title,
-      language: c.tracedLang.language === 'python' ? 'Python' : c.tracedLang.typescript ? 'TypeScript' : 'JavaScript',
+      language: c.tracedLang.language === 'python' ? 'Python' : c.tracedLang.language === 'cpp' ? 'C++' : c.tracedLang.typescript ? 'TypeScript' : 'JavaScript',
       ...(t.ops ? { ops: opViews(t, toLeetCode, expected) } : {}),
     });
   };

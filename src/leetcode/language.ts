@@ -18,7 +18,7 @@ export function toTraceLanguage(monacoId: string | null | undefined): Language |
 
 /** The tracer to use for a piece of code, and whether it is TypeScript (types get stripped). */
 export interface CodeLang {
-  language: 'python' | 'javascript';
+  language: 'python' | 'javascript' | 'cpp';
   typescript: boolean;
 }
 
@@ -28,14 +28,18 @@ export function editorCodeLang(monacoId: string | null | undefined): CodeLang | 
   if (id === 'python' || id === 'python3') return { language: 'python', typescript: false };
   if (id === 'javascript') return { language: 'javascript', typescript: false };
   if (id === 'typescript') return { language: 'javascript', typescript: true };
+  if (id === 'cpp' || id === 'c++') return { language: 'cpp', typescript: false };
   return null;
 }
 
 /** Best guess for pasted code (the Check tab's reference solution). */
 export function guessCodeLang(src: string): CodeLang {
+  if (/#include\s*<|\b(vector|unordered_map|string)\s*<|\bpublic\s*:|->\s*\w+\s*[;)]|\bnullptr\b/.test(src) && !/\bdef\s|\bfunction\b|=>/.test(src)) {
+    return { language: 'cpp', typescript: false };
+  }
   if (/^\s*(class\s+\w+\s*(\([^)]*\))?\s*:|def\s+\w+\s*\()/m.test(src)) return { language: 'python', typescript: false };
   const ts = /\binterface\s+\w+|\)\s*:\s*[\w<[\]|]+\s*\{|\w+\s*:\s*(number|string|boolean|void|any|unknown)\b|\b(private|public|readonly)\s+\w+/.test(src);
   return { language: 'javascript', typescript: ts };
 }
 
-export const SUPPORTED_LANGUAGES = 'Python3, JavaScript and TypeScript';
+export const SUPPORTED_LANGUAGES = 'Python3, JavaScript, TypeScript and C++';

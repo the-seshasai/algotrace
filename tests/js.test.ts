@@ -282,7 +282,9 @@ describe('language routing and display', () => {
     expect(editorCodeLang('python3')).toEqual({ language: 'python', typescript: false });
     expect(editorCodeLang('javascript')).toEqual({ language: 'javascript', typescript: false });
     expect(editorCodeLang('typescript')).toEqual({ language: 'javascript', typescript: true });
-    expect(editorCodeLang('cpp')).toBeNull();
+    expect(editorCodeLang('cpp')).toEqual({ language: 'cpp', typescript: false });
+    expect(editorCodeLang('java')).toBeNull();
+    expect(guessCodeLang('class Solution {\npublic:\n    int f(vector<int>& a) { return a.size(); }\n};').language).toBe('cpp');
     expect(guessCodeLang('class Solution:\n    def f(self): pass').language).toBe('python');
     expect(guessCodeLang('var f = function(a) { return a; };')).toEqual({ language: 'javascript', typescript: false });
     expect(guessCodeLang('function f(a: number): number { return a; }')).toEqual({ language: 'javascript', typescript: true });

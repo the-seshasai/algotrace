@@ -5,9 +5,9 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "postinstall": "node scripts/copy-pyodide.mjs && wxt prepare",
+    "postinstall": "node scripts/copy-pyodide.mjs && node scripts/build-clang-assets.mjs && wxt prepare",
     "dev": "wxt",
-    "build": "node scripts/copy-pyodide.mjs && wxt build",
+    "build": "node scripts/copy-pyodide.mjs && node scripts/build-clang-assets.mjs && wxt build",
     "zip": "wxt zip",
     "compile": "tsc --noEmit",
     "test": "vitest run"
@@ -25,7 +25,9 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
+    "@bjorn3/browser_wasi_shim": "^0.4.2",
     "@jitl/quickjs-wasmfile-release-sync": "^0.32.0",
+    "@yowasp/clang": "^22.0.0-git20695-13",
     "acorn": "^8.19.2",
     "acorn-walk": "^8.3.5",
     "cytoscape": "^3.35.1",
@@ -33,6 +35,8 @@
     "quickjs-emscripten-core": "^0.32.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "sucrase": "^3.35.1"
+    "sucrase": "^3.35.1",
+    "tree-sitter-cpp": "^0.23.4",
+    "web-tree-sitter": "^0.25.10"
   }
 }

@@ -3,5 +3,7 @@ node_modules/
 dist/
 .wxt/
 public/pyodide/
+public/clang/
+public/tree-sitter/
 *.log
 .DS_Store

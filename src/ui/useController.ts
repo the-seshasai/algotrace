@@ -104,7 +104,8 @@ export function useController() {
     const c = pool.get(activeLang);
     if (!listening.current.has(activeLang)) {
       listening.current.add(activeLang);
-      setStatus((s) => ({ ...s, [activeLang]: { ok: null, info: `Loading ${activeLang === 'python' ? 'Python' : 'JavaScript'}…` } }));
+      const label = { python: 'Python', javascript: 'JavaScript', cpp: 'the C++ compiler' }[activeLang];
+      setStatus((s) => ({ ...s, [activeLang]: { ok: null, info: `Loading ${label}…` } }));
       c.onReady((ok, info) => setStatus((s) => ({ ...s, [activeLang]: { ok, info } })));
     }
     c.warmUp();

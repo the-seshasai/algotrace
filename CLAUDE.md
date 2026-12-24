@@ -10,8 +10,8 @@ failures:
   repeated subproblems, too-slow complexity)
 - Failed Submit: auto-capture the failing test case and trace it
 
-Language support: Python (Pyodide), JavaScript and TypeScript (QuickJS), all in the browser.
-Java/C++ later.
+Language support: Python (Pyodide), JavaScript and TypeScript (QuickJS), C++ (Clang compiled
+to wasm), all in the browser. C next, Java later.
 Java/C++ later via an optional backend using the SAME trace format.
 
 ## Tech stack
@@ -48,7 +48,8 @@ Side panel (React)
 
 Tracer worker (one per language)
  ├─ python: Pyodide + harness.py using sys.settrace → emits Trace JSON
- └─ javascript: QuickJS (wasm) + instrument.ts hooks + runtime.js → same Trace JSON
+ ├─ javascript: QuickJS (wasm) + instrument.ts hooks + runtime.js → same Trace JSON
+ └─ cpp: tree-sitter instrumenter + in-browser Clang → WASI wasm + algotrace.hpp → same Trace
 ```
 
 **Golden rule: the tracer only records. Everything else (visuals, WA, TLE) is pure
@@ -163,6 +164,35 @@ interface Trace {
   counts use a Map (`Object.keys(...).length` per hashed line made it 6x slower).
 - Speed verdict limits for JavaScript are 10x Python's (`limitsFor`): V8 vs CPython, a cautious
   estimate, not measured. Invariants (checker) are Python-only for now.
+
+## C++ tracer (`src/tracer/native/`)
+- Toolchain: `@yowasp/clang` (Clang/LLD 22 compiled to wasm, with libc++ and a WASI sysroot),
+  copied to `public/clang/` by `scripts/build-clang-assets.mjs` (never a CDN). It also builds,
+  once, the **precompiled header** (`pre.h.pch`: the standard headers + `algotrace.hpp`) and
+  **`algotrace_rt.o`** (the runtime's non-template code, `ALGOTRACE_IMPL`); a stamp file
+  rebuilds them when the compiler, flags (`config.json`) or headers change. The PCH must match
+  the compile flags exactly. Compiling the runtime inline into each solution tripled compile
+  time (codegen, not parsing, is the cost); -O0 is 2x slower than -O1 here.
+- `instrument.ts` (web-tree-sitter + the C++ grammar; positions are UTF-16 indexes) inserts
+  hooks without newlines: `__AT_FN` at each function body start (RAII frame), `__AT_L` before
+  statements and in loop tests, `__AT_END` before a body's closing brace (so a fall-through
+  return never reads dead locals), returns rewritten to `{T __atr = expr; return
+  __atf.ret(std::move(__atr)); }` using the WRITTEN return type (unknown/auto/reference:
+  record the return without its value), and a friend `__at_expand` in every class so the
+  serializer can read private fields. Snapshot lambdas capture by reference; values are
+  written by templates (`Enc::v`), so the instrumenter needs names, not types.
+- `driver.ts` generates `main` (inputs as C++ literals, `Solution().method(...)` or the design
+  ops) and calls through `__at::call_report`: `if constexpr` only discards a branch in a template.
+- The program writes JSON lines to fd 3 (steps, result, ops, end); `engine.ts` (WASI shim
+  `@bjorn3/browser_wasi_shim`) attaches stdout to steps and assembles the Trace. The budget stop
+  writes the end line and `_Exit`s (compiled with `-fno-exceptions`: no try/catch). Sanitizers
+  in trap mode (`-fsanitize=null,bounds,signed-integer-overflow,... -fsanitize-trap=all`) plus
+  libc++ hardening turn LeetCode-style runtime errors into wasm traps, reported at the last
+  recorded line. Stack: 16 MB (`-Wl,-z,stack-size`); wasm-ld's default 64 KB is too shallow.
+- Size: ~48 MB zipped / ~150 MB installed in total. Speed: ready ~2.6 s, then ~1.5-2 s per
+  trace in Chromium (compile + run); hooked loops run ~390M lines/s counting.
+- Known gaps: each run recompiles (inputs are baked into `main`), so the complexity estimate,
+  shrinking and edge cases are slow for C++; no invariants; no exceptions.
 
 ## LeetCode endpoints (confirmed on the live site, 2026-12-22)
 Real samples live in `tests/fixtures/judge/`; parsing is in `src/leetcode/judge.ts`.

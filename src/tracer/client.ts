@@ -34,8 +34,8 @@ export type RunOutcome =
 export const DEFAULT_TIMEOUT_MS = 45_000;
 
 /** Which tracer a client drives. */
-export type TracerLanguage = 'python' | 'javascript';
-const LANG_LABEL: Record<TracerLanguage, string> = { python: 'Python', javascript: 'JavaScript' };
+export type TracerLanguage = 'python' | 'javascript' | 'cpp';
+const LANG_LABEL: Record<TracerLanguage, string> = { python: 'Python', javascript: 'JavaScript', cpp: 'C++' };
 
 export class TracerClient {
   constructor(readonly language: TracerLanguage = 'python') {}
@@ -111,7 +111,9 @@ export class TracerClient {
     const w =
       this.language === 'javascript'
         ? new Worker(new URL('./javascript.worker.ts', import.meta.url), { type: 'module' })
-        : new Worker(new URL('./python.worker.ts', import.meta.url), { type: 'module' });
+        : this.language === 'cpp'
+          ? new Worker(new URL('./native.worker.ts', import.meta.url), { type: 'module' })
+          : new Worker(new URL('./python.worker.ts', import.meta.url), { type: 'module' });
     w.onmessage = (ev: MessageEvent<WorkerOut>) => this.handle(ev.data);
     w.onerror = (ev) => {
       console.error('[AlgoTrace] worker error', ev);

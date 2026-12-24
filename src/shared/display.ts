@@ -12,4 +12,5 @@ export function displayLanguage(): Language {
   return lang;
 }
 
-export const isJsDisplay = (): boolean => lang === 'javascript';
+/** null/true spelling (JavaScript, and C++ as LeetCode prints its output) instead of None/True. */
+export const isJsDisplay = (): boolean => lang === 'javascript' || lang === 'cpp';

@@ -72,7 +72,7 @@ export function speedFindings(
     const where = `at ${unit} = ${fmtCount(complexity.maxN)}`;
     const verdictText = {
       ok: 'which should be fast enough',
-      risky: `which is borderline for LeetCode in ${trace?.language === 'javascript' ? 'JavaScript' : 'Python'}`,
+      risky: `which is borderline for LeetCode in ${{ javascript: 'JavaScript', cpp: 'C++', java: 'Java', python: 'Python' }[trace?.language ?? 'python']}`,
       too_slow: 'which is too slow for LeetCode',
       unknown: '',
     }[complexity.verdict];

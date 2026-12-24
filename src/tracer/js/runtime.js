@@ -384,7 +384,7 @@ var __t = (function () {
         if (count >= LOOP_REPEAT_MIN) reps.push({ line: Number(ln), state: s, count: count });
       });
     });
-    reps.sort(function (a, b) { return b.count - a.count; });
+    reps.sort(function (a, b) { return b.count - a.count || a.line - b.line; });
     if (reps.length) trace.loopStateRepeats = reps.slice(0, 20);
     return JSON.stringify(trace);
   }

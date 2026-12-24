@@ -28,7 +28,10 @@ export const LIMITS = { ok: 1e7, risky: 1e8 };
  * than CPython; 10x is a deliberately cautious estimate, not a measurement.
  */
 export function limitsFor(lang: Language | undefined): { ok: number; risky: number } {
-  return lang === 'javascript' ? { ok: 1e8, risky: 1e9 } : LIMITS;
+  if (lang === 'javascript') return { ok: 1e8, risky: 1e9 };
+  // Native C++: roughly 30x CPython per line; also a cautious estimate, not a measurement.
+  if (lang === 'cpp') return { ok: 3e8, risky: 3e9 };
+  return LIMITS;
 }
 
 function linreg(xs: number[], ys: number[]): { slope: number; intercept: number; r2: number } {
