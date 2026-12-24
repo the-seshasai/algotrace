@@ -5,7 +5,7 @@ import { toCallArgs } from '../input/manual';
 import { parseTestcase } from '../input/parse';
 import { parseJudge, type JudgeResult, type RawJudge } from '../leetcode/judge';
 import { editorCodeLang, SUPPORTED_LANGUAGES, type CodeLang } from '../leetcode/language';
-import { isJudgePush, type PageContext } from '../shared/messages';
+import { DOCK_PORT, hasTabsApi, isJudgePush, type PageContext } from '../shared/messages';
 import { isDesign } from '../shared/metadata';
 import type { Trace } from '../shared/trace';
 import { TracerClient, TracerPool, type RunOptions, type TracerLanguage } from '../tracer/client';
@@ -114,12 +114,16 @@ export function useController() {
     ? { ok: false as boolean | null, info: `Not supported: ${ctx.language}` }
     : (status[activeLang] ?? { ok: null as boolean | null, info: 'Loading…' });
 
+  const startTraceRef = useRef<(input?: string) => Promise<void>>(async () => {});
   const chooseExample = useCallback(
     (i: number) => {
+      const tc = ctx?.problem?.exampleTestcases[i] ?? '';
       setExampleIdx(i);
-      setInput(ctx?.problem?.exampleTestcases[i] ?? '');
+      setInput(tc);
+      // Already looking at a trace: trace the new example too, so what's shown matches the box.
+      if (trace) void startTraceRef.current(tc);
     },
-    [ctx],
+    [ctx, trace],
   );
 
   const startTrace = useCallback(async (inputOverride?: string) => {
@@ -171,6 +175,8 @@ export function useController() {
     setStep(0);
     setRun({ kind: 'idle' });
   }, [pool, input, refresh]);
+
+  startTraceRef.current = startTrace;
 
   const stop = useCallback(() => pool.kill(), [pool]);
 
@@ -254,20 +260,30 @@ export function useController() {
       onJudge.current(msg.raw);
     };
     chrome.runtime.onMessage.addListener(listener);
-    return () => chrome.runtime.onMessage.removeListener(listener);
+    // Docked in the page in Firefox (no `tabs` API): results come through the background.
+    const port = hasTabsApi() ? null : chrome.runtime.connect({ name: DOCK_PORT });
+    port?.onMessage.addListener((msg: unknown) => {
+      if (isJudgePush(msg)) onJudge.current(msg.raw);
+    });
+    return () => {
+      chrome.runtime.onMessage.removeListener(listener);
+      port?.disconnect();
+    };
   }, []);
 
+  // The expected answer of the input that was TRACED, not of what's in the box now: the box
+  // may already hold another example, and comparing across inputs said "differs" wrongly.
   // Matched by content, not position: the description's example order can differ from
   // exampleTestcaseList (e.g. Count and Say).
   const exampleExpected = ctx?.problem
-    ? expectedFor(ctx.problem.examples, ctx.problem.meta?.params?.map((p) => p.name) ?? [], input)
+    ? expectedFor(ctx.problem.examples, ctx.problem.meta?.params?.map((p) => p.name) ?? [], tracedInput)
     : undefined;
   const expected =
-    expectedOverride && expectedOverride.input === input
+    expectedOverride && expectedOverride.input === tracedInput
       ? expectedOverride.expected
       : exampleExpected;
   const expectedSource: 'leetcode' | 'example' | null =
-    expectedOverride && expectedOverride.input === input && expected !== undefined
+    expectedOverride && expectedOverride.input === tracedInput && expected !== undefined
       ? expectedOverride.source
       : expected !== undefined
         ? 'example'

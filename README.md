@@ -57,26 +57,47 @@ More features, recorded on a stand-in problem page:
 
 ## Install
 
-The extension isn't on the Chrome Web Store yet, so you build it and load it yourself.
+AlgoTrace isn't in the browser stores yet, so you build it and load it yourself. One
+codebase builds for every browser:
+
+| Browser | Build | Folder to load |
+|---|---|---|
+| Chrome, Edge, Brave, Opera, Vivaldi, Arc | `npm run build` | `dist/chrome-mv3` |
+| Firefox 128 or newer (desktop) | `npm run build:firefox` | `dist/firefox-mv3` |
+
 You need [Node.js](https://nodejs.org/) 20 or newer and Git.
 
 ```bash
 git clone https://github.com/the-seshasai/algotrace.git
 cd algotrace
 npm install
-npm run build
+npm run build            # or: npm run build:firefox
 ```
 
-Then load it in Chrome:
+**Chrome, Edge, Brave and other Chromium browsers**
 
-1. Open `chrome://extensions`.
-2. Turn on **Developer mode** (top right).
+1. Open `chrome://extensions` (Edge: `edge://extensions`).
+2. Turn on **Developer mode**.
 3. Click **Load unpacked** and choose the `dist/chrome-mv3` folder.
 4. Optional: pin the extension from the puzzle-piece menu so its icon stays in the
    toolbar.
 
-To update: `git pull`, `npm run build`, click ↻ on the extension's card in
-`chrome://extensions`, then refresh any open LeetCode tabs.
+To update: `git pull`, `npm run build`, click ↻ on the extension's card, then refresh any
+open LeetCode tabs.
+
+**Firefox**
+
+1. Open `about:debugging#/runtime/this-firefox`.
+2. Click **Load Temporary Add-on…** and choose `dist/firefox-mv3/manifest.json`.
+3. Click the AlgoTrace toolbar button to open it in the sidebar (Firefox puts the sidebar
+   on the left; *Move sidebar to right* is in its menu).
+
+A temporary add-on is removed when Firefox closes. To keep it, install a signed build from
+Firefox Add-ons once it's published there.
+
+Release zips for every browser are built by GitHub Actions when a version tag is pushed
+(`.github/workflows/release.yml`); `npm run zip` and `npm run zip:firefox` make the same zips
+locally.
 
 ---
 
@@ -84,8 +105,8 @@ To update: `git pull`, `npm run build`, click ↻ on the extension's card in
 
 1. Open any problem on [leetcode.com](https://leetcode.com/problemset/) and choose
    **Python3**, **JavaScript**, **TypeScript**, **C++** or **C**.
-2. Click the extension icon. The side panel opens with your code and the problem's
-   first example already loaded.
+2. Click the extension icon. The side panel (the sidebar in Firefox) opens with your code
+   and the problem's first example already loaded.
 3. Click **Trace**.
 4. Use the step controls to move through the run:
 
@@ -100,7 +121,8 @@ To update: `git pull`, `npm run build`, click ↻ on the extension's card in
    step is highlighted too.
 
 **Tip:** press **Alt+Shift+D** on a problem page to dock the panel inside the page
-instead of Chrome's side panel. Press it again, or click ×, to close it.
+instead of the browser's side panel. It works in any browser, including ones whose own
+sidebar AlgoTrace can't use. Press it again, or click ×, to close it.
 
 ---
 

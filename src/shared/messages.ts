@@ -20,6 +20,41 @@ export function isGetContextRequest(m: unknown): m is GetContextRequest {
   return typeof m === 'object' && m !== null && (m as { type?: unknown }).type === 'LCVD_GET_CONTEXT';
 }
 
+/** Docked panel -> background: "ask the tab I'm docked in". In Firefox an extension page
+ *  inside a web page has no `tabs` API, so the background forwards for it (`sender.tab`). */
+export interface RelayGetContextRequest {
+  type: 'LCVD_RELAY_GET_CONTEXT';
+}
+
+export function isRelayGetContextRequest(m: unknown): m is RelayGetContextRequest {
+  return typeof m === 'object' && m !== null && (m as { type?: unknown }).type === 'LCVD_RELAY_GET_CONTEXT';
+}
+
+/** Port the docked panel (no `tabs` API) opens to the background to receive its tab's
+ *  Run/Submit results: Firefox doesn't deliver a content script's runtime message to an
+ *  extension page embedded in that same page. */
+export const DOCK_PORT = 'lcvd-dock';
+
+/** False in an extension page embedded in a web page in Firefox (the Alt+Shift+D dock). */
+export const hasTabsApi = (): boolean => typeof (chrome as { tabs?: { query?: unknown } }).tabs?.query === 'function';
+
+export const PROBLEM_URL = 'https://leetcode.com/problems/';
+export const NOT_A_PROBLEM = 'Open a LeetCode problem (leetcode.com/problems/…) in the active tab.';
+export const NOT_CONNECTED = 'The extension is not connected to this tab yet. Reload the LeetCode tab and try again.';
+export const NO_ANSWER = 'No answer from the page. Reload the LeetCode tab.';
+
+/** Background / side panel: ask the content script in `tabId` for the page context. */
+export async function askTab(tabId: number): Promise<GetContextResponse & { tabId?: number }> {
+  try {
+    const res = (await chrome.tabs.sendMessage(tabId, { type: 'LCVD_GET_CONTEXT' } satisfies GetContextRequest)) as
+      | GetContextResponse
+      | undefined;
+    return res ? { ...res, tabId } : { ok: false, error: NO_ANSWER };
+  } catch {
+    return { ok: false, error: NOT_CONNECTED };
+  }
+}
+
 // ---- content script <-> page bridge (window.postMessage) ----
 
 export const CS_SOURCE = 'lcvd-content';

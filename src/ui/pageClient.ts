@@ -1,20 +1,17 @@
 // Side panel -> active LeetCode tab (via the content-script relay).
-import type { GetContextRequest, GetContextResponse } from '../shared/messages';
+import { askTab, hasTabsApi, NOT_A_PROBLEM, NOT_CONNECTED, PROBLEM_URL, type GetContextResponse, type RelayGetContextRequest } from '../shared/messages';
 
 export async function getPageContext(): Promise<GetContextResponse & { tabId?: number }> {
+  // Docked inside the page in Firefox: no `tabs` API here, the background asks for us.
+  if (!hasTabsApi()) {
+    try {
+      return (await chrome.runtime.sendMessage({ type: 'LCVD_RELAY_GET_CONTEXT' } satisfies RelayGetContextRequest)) as
+        GetContextResponse & { tabId?: number };
+    } catch {
+      return { ok: false, error: NOT_CONNECTED };
+    }
+  }
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (!tab?.id || !tab.url?.startsWith('https://leetcode.com/problems/')) {
-    return { ok: false, error: 'Open a LeetCode problem (leetcode.com/problems/…) in the active tab.' };
-  }
-  try {
-    const res = (await chrome.tabs.sendMessage(tab.id, {
-      type: 'LCVD_GET_CONTEXT',
-    } satisfies GetContextRequest)) as GetContextResponse | undefined;
-    return res ? { ...res, tabId: tab.id } : { ok: false, error: 'No answer from the page. Reload the LeetCode tab.' };
-  } catch {
-    return {
-      ok: false,
-      error: 'The extension is not connected to this tab yet. Reload the LeetCode tab and try again.',
-    };
-  }
+  if (!tab?.id || !tab.url?.startsWith(PROBLEM_URL)) return { ok: false, error: NOT_A_PROBLEM };
+  return askTab(tab.id);
 }

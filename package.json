@@ -6,9 +6,13 @@
   "type": "module",
   "scripts": {
     "postinstall": "node scripts/copy-pyodide.mjs && node scripts/build-clang-assets.mjs && wxt prepare",
+    "assets": "node scripts/copy-pyodide.mjs && node scripts/build-clang-assets.mjs",
     "dev": "wxt",
-    "build": "node scripts/copy-pyodide.mjs && node scripts/build-clang-assets.mjs && wxt build",
-    "zip": "wxt zip",
+    "dev:firefox": "wxt -b firefox",
+    "build": "npm run assets && wxt build",
+    "build:firefox": "npm run assets && wxt build -b firefox",
+    "zip": "npm run assets && wxt zip",
+    "zip:firefox": "npm run assets && wxt zip -b firefox",
     "compile": "tsc --noEmit",
     "test": "vitest run"
   },

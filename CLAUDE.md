@@ -210,6 +210,22 @@ interface Trace {
   `lRUCacheGet`, ... (class name with a lowercase first letter + capitalised method).
 - Not yet: uthash (LeetCode C allows it), arrays of structs by value.
 
+## Browsers (one codebase; never a per-browser branch)
+- `npm run build` → `dist/chrome-mv3` (Chrome, Edge, Brave, Opera, Vivaldi, Arc);
+  `npm run build:firefox` → `dist/firefox-mv3` (MV3 forced in `wxt.config.ts`: WXT defaults
+  Firefox to MV2). `zip` / `zip:firefox` make store zips (+ the source zip AMO asks for);
+  `.github/workflows/release.yml` builds both on a `v*` tag and attaches them to a Release.
+- Differences live in two places only: the manifest function in `wxt.config.ts` (Firefox: no
+  `sidePanel` permission; `browser_specific_settings.gecko` with the add-on id,
+  `strict_min_version` 128 for MAIN-world content scripts, `data_collection_permissions: none`)
+  and `background.ts` (`import.meta.env.FIREFOX`: the toolbar click toggles
+  `sidebarAction`; Chrome uses `sidePanel.setPanelBehavior`). WXT turns the side panel into
+  Firefox's `sidebar_action`.
+- Testing Firefox: the installed Firefox is a snap. Drive it headless through its built-in
+  WebDriver BiDi (`--remote-debugging-port`, `webExtension.install`, `network.provideResponse`
+  for fake leetcode.com), profile under `~/snap/firefox/common/` (the snap can't see /tmp).
+  Close it with BiDi `browser.close`: snap's AppArmor profile refuses signals from the agent.
+
 ## LeetCode endpoints (confirmed on the live site, 2026-12-22)
 Real samples live in `tests/fixtures/judge/`; parsing is in `src/leetcode/judge.ts`.
 - Run: `POST /problems/<slug>/interpret_solution/` (body `data_input` = all cases, one

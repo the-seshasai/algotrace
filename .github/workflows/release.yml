@@ -1,0 +1,57 @@
+# Builds the extension for every browser from one codebase and attaches the zips to a
+# GitHub Release. It only builds: uploading to the Chrome / Firefox / Edge stores stays a
+# manual step (or `wxt submit` with your own store keys, run by you).
+#
+#   Release:  bump "version" in package.json, commit, then  git tag v0.2.0 && git push --tags
+#   Try it:   Actions tab -> Release builds -> Run workflow (zips are kept as run artifacts)
+name: Release builds
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write # create the release and upload its files
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      # postinstall copies Pyodide and builds the C/C++ toolchain assets (PCH, runtime).
+      - run: npm ci
+
+      - name: Tag matches package.json version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          v="v$(node -p "require('./package.json').version")"
+          if [ "$v" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match package.json version $v" >&2
+            exit 1
+          fi
+
+      - run: npm run compile
+      - run: npm test
+
+      # Chrome build: Chrome Web Store, Edge Add-ons, Opera; Brave, Vivaldi and Arc install it too.
+      - run: npm run zip
+      # Firefox build, plus the source zip addons.mozilla.org asks reviewers for.
+      - run: npm run zip:firefox
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: algotrace-zips
+          path: dist/*.zip
+
+      - name: Create the GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/*.zip --title "AlgoTrace $GITHUB_REF_NAME" --generate-notes
