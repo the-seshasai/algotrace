@@ -14,6 +14,7 @@ interface Pyodide {
 type LoadPyodide = (opts: { indexURL: string; stdout?: (s: string) => void; stderr?: (s: string) => void }) => Promise<Pyodide>;
 
 let runHarness: PyCallable | null = null;
+let runDesign: PyCallable | null = null;
 let runCheck: PyCallable | null = null;
 
 export const CHECKER_LOADER = `import types as _types
@@ -37,6 +38,7 @@ async function init(): Promise<void> {
   });
   py.runPython(harnessSource);
   runHarness = py.globals.get('run');
+  runDesign = py.globals.get('run_design');
   // The checker gets its own module namespace (its helpers must not shadow the
   // harness's, e.g. both have a _build) and reads the harness's LAST_TRACE.
   py.globals.set('_CHECKER_SRC', checkerSource);
@@ -73,12 +75,10 @@ self.onmessage = async (ev: MessageEvent<WorkerIn>) => {
   try {
     await ensureInit();
     const t0 = performance.now();
-    const traceJson = runHarness!(
-      job.code,
-      job.methodName,
-      JSON.stringify(job.args),
-      job.recordBudget,
-      job.countBudget,
+    const traceJson = (
+      job.design
+        ? runDesign!(job.code, JSON.stringify(job.design), job.recordBudget, job.countBudget)
+        : runHarness!(job.code, job.methodName, JSON.stringify(job.args), job.recordBudget, job.countBudget)
     ) as string;
     post({ type: 'result', id: job.id, traceJson, ms: Math.round(performance.now() - t0) });
   } catch (e) {

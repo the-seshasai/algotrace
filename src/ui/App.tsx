@@ -4,6 +4,10 @@ import { buildRecursionTree } from '../analysis/recursion';
 import { CallStack } from './CallStack';
 import { unionGraph, type GraphModel } from '../analysis/graphs';
 import { indexUsage } from '../analysis/pointers';
+import { firstWrongOp, opAtStep, opViews } from '../analysis/ops';
+import { OpsTimeline } from './OpsTimeline';
+import { isDesign } from '../shared/metadata';
+import { toLeetCode } from './format';
 import { CodeView } from './CodeView';
 import { JudgeBanner } from './JudgeBanner';
 import { SpeedTab } from './SpeedTab';
@@ -46,9 +50,15 @@ export function App() {
     };
   }, [c.trace]);
   const heat = useMemo(() => (c.trace ? heatLevels(c.trace) : undefined), [c.trace]);
+  const ops = useMemo(() => (c.trace?.ops ? opViews(c.trace, toLeetCode, c.expected) : undefined), [c.trace, c.expected]);
+  const firstWrong = ops ? (firstWrongOp(ops)?.index ?? null) : null;
   useEffect(() => {
     if (c.speedFocus > 0) setTab('speed');
   }, [c.speedFocus]);
+  const jumpToStep = (i: number) => {
+    pb.setPlaying(false);
+    c.setStep(i);
+  };
   const jumpToLine = (line: number) => {
     const i = steps.findIndex((s) => s.line === line && s.event === 'line');
     if (i >= 0) {
@@ -104,7 +114,11 @@ export function App() {
               </select>
             )}
           </label>
-          <span className="muted">{problem?.meta?.params?.map((p) => `${p.name}: ${p.type}`).join(' · ')}</span>
+          <span className="muted">
+            {isDesign(problem?.meta)
+              ? `${problem!.meta!.classname}: line 1 = operations, line 2 = their arguments`
+              : problem?.meta?.params?.map((p) => `${p.name}: ${p.type}`).join(' · ')}
+          </span>
         </div>
         <textarea
           value={c.input}
@@ -125,7 +139,13 @@ export function App() {
 
       {c.trace && (
         <>
-          <ResultPanel trace={c.trace} expected={c.expected} expectedSource={c.expectedSource} ms={c.runMs} />
+          <ResultPanel
+            trace={c.trace}
+            expected={c.expected}
+            expectedSource={c.expectedSource}
+            ms={c.runMs}
+            {...(ops ? { ops, onJumpStep: jumpToStep } : {})}
+          />
           {cur ? (
             <>
               <StepControls
@@ -140,6 +160,7 @@ export function App() {
                 speed={pb.speed}
                 setSpeed={pb.setSpeed}
               />
+              {ops && <OpsTimeline views={ops} current={opAtStep(ops, c.step)} firstWrong={firstWrong} onJump={jumpToStep} />}
               <CodeView code={c.tracedCode} line={cur.line} heat={tab === 'speed' ? heat : undefined} />
               {cur.exception && <div className="banner bad">{cur.exception}</div>}
               {cur.event === 'return' && cur.returnValue && (

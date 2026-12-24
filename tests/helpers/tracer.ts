@@ -9,6 +9,7 @@ import type { Trace } from '../../src/shared/trace';
 type Run = (code: string, method: string, args: string, rb: number, cb: number) => string;
 let runHarness: Promise<Run> | null = null;
 let runCheck: ((exprs: string) => string) | null = null;
+let runDesignFn: ((code: string, design: string, rb: number, cb: number) => string) | null = null;
 
 export const root = join(__dirname, '..', '..');
 
@@ -25,6 +26,7 @@ _checker._TRACE_GETTER = lambda: LAST_TRACE
 check = _checker.check
 del _CHECKER_SRC`);
     runCheck = py.globals.get('check') as (exprs: string) => string;
+    runDesignFn = py.globals.get('run_design') as typeof runDesignFn;
     return py.globals.get('run') as Run;
   })();
   return runHarness;
@@ -59,4 +61,27 @@ export async function runSpecs(code: string, method: string, argsJson: string, r
 export async function checkLast(exprs: string[]): Promise<{ results: import('../../src/tracer/protocol').InvariantResult[]; steps: number }> {
   await harness();
   return JSON.parse(runCheck!(JSON.stringify(exprs)));
+}
+
+/** Runs harness.run_design on a two-line design test case (what TracerClient.run does with `design`). */
+export async function traceDesign(
+  code: string,
+  meta: import('../../src/shared/metadata').ProblemMeta,
+  input: string,
+  rb = 50_000,
+  cb = 5_000_000,
+): Promise<Trace> {
+  const { isDesign } = await import('../../src/shared/metadata');
+  const { parseDesign } = await import('../../src/input/design');
+  if (!isDesign(meta)) throw new Error('not a design problem');
+  const call = parseDesign(meta, input);
+  if (!call.ok) throw new Error(call.error);
+  await harness();
+  return JSON.parse(runDesignFn!(code, JSON.stringify(call.value), rb, cb)) as Trace;
+}
+
+/** Runs harness.run_design with an already-parsed DesignCall (what TracerClient.run does). */
+export async function runDesignSpecs(code: string, designJson: string, rb: number, cb: number): Promise<Trace> {
+  await harness();
+  return JSON.parse(runDesignFn!(code, designJson, rb, cb)) as Trace;
 }

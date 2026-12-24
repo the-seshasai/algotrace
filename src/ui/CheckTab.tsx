@@ -79,7 +79,7 @@ function EdgeSection({ t }: { t: Tools }) {
               return (
                 <li key={r.name}>
                   <span className="tag">{tag.tag}</span>
-                  <button className="link" onClick={() => t.loadInput(r.testcase)} title={r.testcase}>{r.name}</button>
+                  <button className="link" onClick={() => t.loadInput(r.testcase, r.outcome)} title={r.testcase}>{r.name}</button>
                   <span className={tag.cls}>{tag.text}</span>
                 </li>
               );
@@ -192,7 +192,7 @@ export function CheckTab({ t, onJumpToStep }: Props) {
                 <pre className="tc">{shrinkDone.best}</pre>
                 <OutcomeView o={shrinkDone.bestOutcome} />
                 <div className="row">
-                  <button className="primary" onClick={() => t.loadInput(shrinkDone.best)}>Trace this input</button>
+                  <button className="primary" onClick={() => t.loadInput(shrinkDone.best, shrinkDone.bestOutcome)}>Trace this input</button>
                   <button onClick={() => void t.copyInput(shrinkDone.best)} title="Copy, then paste into LeetCode's Testcase → Source and click Run">
                     Copy for LeetCode
                   </button>

@@ -188,6 +188,30 @@ the panel tells you what it found.
 
 ---
 
+## Design problems
+
+Problems like **Design Twitter**, **LRU Cache** or **Min Stack**, where you write a class and
+LeetCode calls its methods in a sequence, work too. The input is two lines: the operations,
+then their arguments.
+
+```text
+["LRUCache","put","put","get","put","get"]
+[[2],[1,1],[2,2],[1],[3,3],[2]]
+```
+
+- **Operations timeline:** a strip of chips (`#1 LRUCache(2)`, `#2 put(1, 1)`, …) above the
+  code. The current one is highlighted while you step; click one to jump to it.
+- **Per-operation check:** when the expected output is known, each chip gets ✓ or ✗, and the
+  result says e.g. "9 of 10 operations match · First wrong: #6 get(2) expected -1, got 2",
+  with a **Go to op #6** button.
+- **Your object's state** (`self.cache`, `self.tweets`, …) is drawn on the Structures tab.
+- **Check tab:** paste a simple reference class with the same name and methods, then
+  **Shrink failing input** cuts the sequence down to the few operations that still break it.
+  **Trace this input** then shows the reference's answers as the expected ones.
+- Not yet for design problems: **Edge cases** and the **complexity estimate**.
+
+---
+
 ## Run and Submit results
 
 When you click **Run** or **Submit** on LeetCode, the panel shows the result in a banner

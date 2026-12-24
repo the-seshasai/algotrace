@@ -53,6 +53,11 @@ export function extractExamples(contentHtml: string | null | undefined): Describ
       input = null;
     }
   }
+  // Design problems: "Input" and "Output" on their own lines, the input being two lines
+  // (operations, then arguments). Seen on 355 Design Twitter and 146 LRU Cache.
+  for (const m of text.matchAll(/(?:^|\n)\s*Input\s*\n\s*(\[[^\n]*\])\s*\n\s*(\[[^\n]*\])\s*\n\s*Output\s*\n\s*(\[[^\n]*\])/g)) {
+    out.push({ input: `${m[1]!.trim()}\n${m[2]!.trim()}`, output: m[3]!.trim() });
+  }
   return out;
 }
 
@@ -103,6 +108,7 @@ export function expectedFor(examples: DescribedExample[], paramNames: string[], 
   for (const ex of examples) {
     const tc = describedInputToTestcase(ex.input, paramNames);
     if (tc !== null && normTestcase(tc) === key) return ex.output;
+    if (ex.input.includes('\n') && normTestcase(ex.input) === key) return ex.output; // design: input is the test case itself
   }
   return undefined;
 }

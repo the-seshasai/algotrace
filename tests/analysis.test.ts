@@ -125,6 +125,10 @@ describe('frameLocals', () => {
     const heap: Heap = { s: { t: 'Solution', fields: {} }, s2: { t: 'Solution', fields: { memo: ref('d') } } };
     expect(frameLocals({ self: ref('s'), n: int(1) }, heap)).toEqual({ n: int(1) });
     expect(frameLocals({ self: ref('s2'), n: int(1) }, heap)).toEqual({ 'self.memo': ref('d'), n: int(1) });
+    // Design classes too, but not nodes.
+    const h2: Heap = { c: { t: 'LRUCache', fields: { cap: int(2), d: ref('d') } }, nd: { t: 'ListNode', fields: { val: int(1) } } };
+    expect(frameLocals({ self: ref('c'), key: int(2) }, h2)).toEqual({ 'self.cap': int(2), 'self.d': ref('d'), key: int(2) });
+    expect(frameLocals({ self: ref('nd') }, h2)).toEqual({ self: ref('nd') });
   });
 });
 
@@ -276,6 +280,6 @@ describe('with real traces', () => {
     const last = t.steps.at(-1)!;
     const q = last.stack[0]!.locals.q as { ref: string };
     expect(last.heap[q.ref]).toEqual({ t: 'deque', items: [int(0), int(1), int(2)] });
-    expect(t.version).toBe(2);
+    expect(t.version).toBe(3);
   });
 });

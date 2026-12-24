@@ -40,8 +40,8 @@ describe('harness: Two Sum', () => {
     t = trace(fixture('two_sum.py'), 'twoSum', params, '[2,7,11,15]\n9');
   });
 
-  it('has the version-2 contract fields', () => {
-    expect(t.version).toBe(2);
+  it('has the version-3 contract fields', () => {
+    expect(t.version).toBe(3);
     expect(t.language).toBe('python');
     expect(t.status).toBe('ok');
     expect(Array.isArray(t.steps)).toBe(true);

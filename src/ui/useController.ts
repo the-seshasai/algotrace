@@ -1,12 +1,14 @@
 // Controller: holds problem, code, inputs, last trace. No tracing logic here.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { parseDesign } from '../input/design';
 import { toCallArgs } from '../input/manual';
 import { parseTestcase } from '../input/parse';
 import { parseJudge, type JudgeResult, type RawJudge } from '../leetcode/judge';
 import { toTraceLanguage } from '../leetcode/language';
 import { isJudgePush, type PageContext } from '../shared/messages';
+import { isDesign } from '../shared/metadata';
 import type { Trace } from '../shared/trace';
-import { TracerClient } from '../tracer/client';
+import { TracerClient, type RunOptions } from '../tracer/client';
 import { runProbe, type ProbeProgress, type ProbeResult } from '../tracer/probe';
 import { parseConstraints } from '../leetcode/constraints';
 import { expectedFor } from '../leetcode/examples';
@@ -52,7 +54,7 @@ export function useController() {
   /** Bumped whenever something slow happened; the UI opens the Speed tab. */
   const [speedFocus, setSpeedFocus] = useState(0);
   const startProbeRef = useRef<() => void>(() => {});
-  const [expectedOverride, setExpectedOverride] = useState<{ input: string; expected?: string } | null>(null);
+  const [expectedOverride, setExpectedOverride] = useState<{ input: string; expected?: string; source: 'leetcode' | 'reference' } | null>(null);
   const [autoTrace, setAutoTraceState] = useState(() => localStorage.getItem('lcvd.autoTrace') !== 'off');
   const setAutoTrace = useCallback((on: boolean) => {
     localStorage.setItem('lcvd.autoTrace', on ? 'on' : 'off');
@@ -118,19 +120,22 @@ export function useController() {
       });
     }
     const meta = c.problem?.meta;
-    if (!meta?.name || !meta.params) {
-      return setRun({
-        kind: 'error',
-        message: meta?.classname
-          ? 'Design problems (class with several methods) are not supported yet.'
-          : 'Problem metadata is missing; cannot tell which method to call.',
-      });
+    let job: RunOptions;
+    if (isDesign(meta)) {
+      const call = parseDesign(meta, testcase);
+      if (!call.ok) return setRun({ kind: 'error', message: call.error });
+      job = { code: c.code, methodName: '', args: [], design: call.value };
+    } else {
+      if (!meta?.name || !meta.params) {
+        return setRun({ kind: 'error', message: 'Problem metadata is missing; cannot tell which method to call.' });
+      }
+      const parsed = parseTestcase(meta.params, testcase);
+      if (!parsed.ok) return setRun({ kind: 'error', message: parsed.error });
+      job = { code: c.code, methodName: meta.name, args: toCallArgs(meta, parsed.value) };
     }
-    const parsed = parseTestcase(meta.params, testcase);
-    if (!parsed.ok) return setRun({ kind: 'error', message: parsed.error });
 
     setRun({ kind: 'running' });
-    const out = await client.run({ code: c.code, methodName: meta.name, args: toCallArgs(meta, parsed.value) });
+    const out = await client.run(job);
     if (!out.ok) {
       setRun({ kind: 'error', message: out.error });
       if (out.killed) {
@@ -163,6 +168,9 @@ export function useController() {
     if (probe.kind === 'running') return;
     const c = await refresh();
     const meta = c?.problem?.meta;
+    if (isDesign(meta)) {
+      return setProbe({ kind: 'error', message: 'The complexity estimate is not available for design problems yet.' });
+    }
     if (!c?.code || !meta?.name || !meta.params) {
       return setProbe({ kind: 'error', message: 'Need the code and problem metadata to estimate complexity.' });
     }
@@ -199,7 +207,7 @@ export function useController() {
       const c = result.cases[i];
       if (!c) return;
       setInput(c.input);
-      setExpectedOverride({ input: c.input, expected: c.expected });
+      setExpectedOverride({ input: c.input, expected: c.expected, source: 'leetcode' });
       if (traceNow) void startTrace(c.input);
     },
     [startTrace],
@@ -210,7 +218,9 @@ export function useController() {
   onJudge.current = (raw) => {
     void (async () => {
       const c = await refresh();
-      const result = parseJudge(raw, c?.problem?.meta?.params?.length ?? 0);
+      // Design problems: each case is 2 lines (operations, arguments), whatever top-level params say.
+      const meta = c?.problem?.meta;
+      const result = parseJudge(raw, isDesign(meta) ? 2 : (meta?.params?.length ?? 0));
       setJudge(result);
       if (result.traceable && result.failingIndex !== null) loadJudgeCase(result, result.failingIndex, autoTrace);
       if (result.verdict === 'Time Limit Exceeded') {
@@ -238,14 +248,20 @@ export function useController() {
     expectedOverride && expectedOverride.input === input
       ? expectedOverride.expected
       : exampleExpected;
-  const expectedSource: 'leetcode' | 'example' | null =
+  const expectedSource: 'leetcode' | 'reference' | 'example' | null =
     expectedOverride && expectedOverride.input === input && expected !== undefined
-      ? 'leetcode'
+      ? expectedOverride.source
       : expected !== undefined
         ? 'example'
         : null;
 
+  /** Use this expected output for `forInput` (e.g. what the reference returned on a shrunk input). */
+  const setReferenceExpected = useCallback((forInput: string, expected: string) => {
+    setExpectedOverride({ input: forInput, expected, source: 'reference' });
+  }, []);
+
   return {
+    setReferenceExpected,
     pyStatus,
     ctx,
     pageError,

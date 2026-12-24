@@ -3,6 +3,7 @@
 // preview exactly this text before anything is sent.
 import type { Step, Trace } from '../shared/trace';
 import { diffFrames } from './diff';
+import { firstWrongOp, type OpView } from './ops';
 import { showPlain, toPlain } from './values';
 
 export interface ExplainInput {
@@ -15,6 +16,8 @@ export interface ExplainInput {
   /** Step to center the window on, with why it was chosen. */
   focus?: { step: number; reason: string };
   problemTitle?: string;
+  /** Design problems: the ops that ran, with per-op verdicts. */
+  ops?: OpView[];
 }
 
 export const EXPLAIN_SYSTEM = [
@@ -74,12 +77,15 @@ export function buildExplainPrompt(x: ExplainInput): string {
   const parts = [
     x.problemTitle ? `Problem: ${x.problemTitle}` : '',
     `My code (line numbers on the left):\n${numbered}`,
-    `Failing input (one line per parameter):\n${x.input}`,
+    x.ops
+      ? `Failing input (line 1 = operations, line 2 = their arguments; op 1 is the constructor):\n${x.input}`
+      : `Failing input (one line per parameter):\n${x.input}`,
+    x.ops ? opsBlock(x.ops) : '',
     x.output !== undefined ? `My output: ${x.output}` : '',
     x.expected !== undefined ? `Expected (${x.expectedSource ?? 'expected'}): ${x.expected}` : '',
   ];
   if (x.trace) {
-    const focus = x.focus ?? defaultFocus(x.trace);
+    const focus = x.focus ?? opsFocus(x.ops) ?? defaultFocus(x.trace);
     parts.push(
       `Trace of my code on this input (each step is the state before the line runs; [..] = variables that changed). ` +
         `">>" marks step #${focus.step + 1}, ${focus.reason}:\n${traceWindow(x.trace, x.code, focus.step).join('\n')}`,
@@ -88,4 +94,32 @@ export function buildExplainPrompt(x: ExplainInput): string {
   }
   parts.push('Which assumption in my code does this input break?');
   return parts.filter(Boolean).join('\n\n');
+}
+
+/** One line per op: "#6 get(2) -> 2   expected -1  WRONG". Long sequences are cut around the first wrong op. */
+function opsBlock(ops: OpView[]): string {
+  const wrong = firstWrongOp(ops);
+  const keep = (i: number) => ops.length <= 40 || i < 5 || (wrong !== null && Math.abs(i - wrong.index) <= 15);
+  const lines: string[] = [];
+  let skipped = 0;
+  for (const o of ops) {
+    if (!keep(o.index)) {
+      skipped++;
+      continue;
+    }
+    if (skipped) lines.push(`   … ${skipped} ops …`), (skipped = 0);
+    const verdict = o.ok === false ? '  WRONG' : o.ok === true ? '  ok' : '';
+    const got = o.error ? `raised ${o.error}` : `-> ${clipText(o.output, 80)}`;
+    const exp = o.expected !== undefined ? `   expected ${clipText(o.expected, 80)}` : '';
+    lines.push(`#${o.index + 1} ${clipText(o.label, 60)} ${got}${exp}${verdict}`);
+  }
+  if (skipped) lines.push(`   … ${skipped} ops …`);
+  return `Operations (in order):\n${lines.join('\n')}${wrong ? `\nFirst wrong: op #${wrong.index + 1} ${wrong.label}` : ''}`;
+}
+
+/** Design problems: center the trace window on the end of the first wrong op. */
+function opsFocus(ops: OpView[] | undefined): { step: number; reason: string } | undefined {
+  const w = ops ? firstWrongOp(ops) : null;
+  if (!w || w.lastStep === null) return undefined;
+  return { step: w.lastStep, reason: `the end of op #${w.index + 1} ${w.label}, the first wrong op` };
 }

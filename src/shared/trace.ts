@@ -35,8 +35,19 @@ export interface Step {
 export type TraceStatus = 'ok' | 'exception' | 'step_limit' | 'killed';
 export type Language = 'python' | 'javascript' | 'java' | 'cpp';
 
+/** One call of a design problem's sequence (op 0 is the constructor). */
+export interface DesignOpRecord {
+  name: string;
+  args: Value[]; // objects live in Trace.resultHeap
+  /** Recorded steps of this op: steps[firstStep..lastStep]. null when none were recorded (record budget used up). */
+  firstStep: number | null;
+  lastStep: number | null;
+  result: Value; // what it returned (none for void), copied right after the call; objects in resultHeap
+  error?: string; // this op raised (or was stopped); later ops did not run
+}
+
 export interface Trace {
-  version: 2; // v2: added "deque" heap objects
+  version: 3; // v2: added "deque" heap objects; v3: added optional `ops` (design problems)
   language: Language;
   status: TraceStatus;
   result?: Value;
@@ -47,6 +58,8 @@ export interface Trace {
   callCounts: Record<string, number>;
   loopStateRepeats?: { line: number; state: string; count: number }[];
   error?: string;
+  /** Design problems only: the ops that ran, in order. `result` is then the list of op results. */
+  ops?: DesignOpRecord[];
 }
 
 export function isRef(v: Value): v is RefValue {

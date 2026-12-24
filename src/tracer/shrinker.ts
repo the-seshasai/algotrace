@@ -1,12 +1,15 @@
 // Runs your code and the reference side by side, and shrinks a failing input.
 // Orchestration only: candidates come from analysis/shrink.ts, comparison from
 // analysis/values.ts.
-import { inputSize, shrinkCandidates } from '../analysis/shrink';
+import { designShrinkCandidates, inputSize, shrinkCandidates } from '../analysis/shrink';
 import { plainEqual, toPlain, type Plain } from '../analysis/values';
+import { parseDesign } from '../input/design';
 import { toCallArgs } from '../input/manual';
 import { parseTestcase } from '../input/parse';
 import type { Constraints } from '../leetcode/constraints';
-import type { ProblemMeta } from '../shared/metadata';
+import { isDesign, type ProblemMeta } from '../shared/metadata';
+import type { DesignCall } from '../input/design';
+import type { ArgSpec } from '../input/parse';
 import type { Trace } from '../shared/trace';
 import type { ProbeRunner } from './probe';
 
@@ -36,11 +39,17 @@ function lastLine(s: string | undefined): string {
 }
 
 export async function judgeOnce(runner: ProbeRunner, j: JudgeInput, testcase: string): Promise<Outcome> {
-  const params = j.meta.params ?? [];
-  const parsed = parseTestcase(params, testcase);
-  if (!parsed.ok) return { kind: 'invalid', why: parsed.error, cause: 'input' };
-  const args = toCallArgs(j.meta, parsed.value);
-  const opts = { methodName: j.meta.name!, args, recordBudget: 0, countBudget: BUDGET, timeoutMs: 10_000 };
+  let call: { methodName: string; args: ArgSpec[]; design?: DesignCall };
+  if (isDesign(j.meta)) {
+    const d = parseDesign(j.meta, testcase);
+    if (!d.ok) return { kind: 'invalid', why: d.error, cause: 'input' };
+    call = { methodName: '', args: [], design: d.value };
+  } else {
+    const parsed = parseTestcase(j.meta.params ?? [], testcase);
+    if (!parsed.ok) return { kind: 'invalid', why: parsed.error, cause: 'input' };
+    call = { methodName: j.meta.name!, args: toCallArgs(j.meta, parsed.value) };
+  }
+  const opts = { ...call, recordBudget: 0, countBudget: BUDGET, timeoutMs: 10_000 };
   const ref = await runner.run({ ...opts, code: j.reference });
   if (!ref.ok) return { kind: 'invalid', why: `reference: ${ref.error}`, cause: 'reference' };
   if (ref.trace.status !== 'ok') {
@@ -57,6 +66,14 @@ export async function judgeOnce(runner: ProbeRunner, j: JudgeInput, testcase: st
   if (user.trace.status !== 'ok') return { kind: 'invalid', why: 'your code did not finish within the budget', cause: 'slow' };
   const out = resultOf(user.trace);
   return plainEqual(out, refOut, { unordered: j.unordered }) ? { kind: 'same', user: out } : { kind: 'differs', user: out, ref: refOut };
+}
+
+/** Design problems: index of the first op whose result differs from the reference's. */
+function firstDiffOp(o: Outcome): number | undefined {
+  if (o.kind !== 'differs' || !Array.isArray(o.user) || !Array.isArray(o.ref)) return undefined;
+  const n = Math.max(o.user.length, o.ref.length);
+  for (let i = 0; i < n; i++) if (!plainEqual(o.user[i] ?? null, o.ref[i] ?? null)) return i;
+  return undefined;
 }
 
 export interface ShrinkProgress {
@@ -101,7 +118,10 @@ export async function shrinkInput(runner: ProbeRunner, o: ShrinkOptions): Promis
 
   for (;;) {
     let improved = false;
-    for (const cand of shrinkCandidates(params, best, o.constraints)) {
+    const candidates = isDesign(o.meta)
+      ? designShrinkCandidates(best, firstDiffOp(bestOutcome))
+      : shrinkCandidates(params, best, o.constraints);
+    for (const cand of candidates) {
       const key = cand.join('\n');
       if (tried.has(key)) continue;
       tried.add(key);

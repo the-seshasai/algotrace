@@ -1,5 +1,6 @@
 // TracerClient: owns the worker, applies a wall-clock timeout, and hard-kills with
 // worker.terminate() if the code never yields (e.g. an infinite loop inside a C call).
+import type { DesignCall } from '../input/design';
 import type { ArgSpec } from '../input/parse';
 import type { Trace } from '../shared/trace';
 import {
@@ -16,6 +17,7 @@ export interface RunOptions {
   code: string;
   methodName: string;
   args: ArgSpec[];
+  design?: DesignCall;
   recordBudget?: number;
   countBudget?: number;
   timeoutMs?: number;
@@ -60,6 +62,7 @@ export class TracerClient {
       code: opts.code,
       methodName: opts.methodName,
       args: opts.args,
+      ...(opts.design ? { design: opts.design } : {}),
       recordBudget: opts.recordBudget ?? DEFAULT_RECORD_BUDGET,
       countBudget: opts.countBudget ?? DEFAULT_COUNT_BUDGET,
     };

@@ -80,8 +80,17 @@ interface Step {
   stdout?: string;                // new output produced since the previous step
 }
 
+interface DesignOpRecord {       // one call of a design problem (op 0 = constructor)
+  name: string;
+  args: Value[];                  // objects in resultHeap
+  firstStep: number | null;       // steps[firstStep..lastStep]; null = not recorded (budget)
+  lastStep: number | null;
+  result: Value;                  // copied right after the call (LeetCode serialises it then)
+  error?: string;                 // this op raised / was stopped; later ops did not run
+}
+
 interface Trace {
-  version: 2;                     // v2: added "deque" heap objects
+  version: 3;                     // v2: added "deque" heap objects; v3: added optional `ops`
   language: "python" | "javascript" | "java" | "cpp";
   status: "ok" | "exception" | "step_limit" | "killed";
   result?: Value;                 // the method's return value
@@ -92,6 +101,7 @@ interface Trace {
   callCounts: Record<string, number>;          // key: func + serialized args
   loopStateRepeats?: { line: number; state: string; count: number }[];
   error?: string;
+  ops?: DesignOpRecord[];         // design problems only; `result` is then the list of op results
 }
 ```
 - Object identity = Python `id()`, so aliasing and cycles render correctly.
@@ -100,6 +110,10 @@ interface Trace {
 - Containers over 200 items are recorded as `truncated`.
 
 ## Python harness rules
+- Design problems: `run_design(code, design_json, ...)` builds the class with the constructor
+  args, then calls each op in order under one tracer, recording `ops` (see the contract). An op
+  that raises stops the sequence, as on LeetCode. `self` fields of any non-node class are shown
+  as `self.x` locals (`ui/locals.ts`), so the object's state is drawn as structures.
 - User code is compiled with filename `<solution>`; trace ONLY frames whose
   `co_filename == "<solution>"`. Ignore harness and library frames.
 - Provide LeetCode's helper classes (ListNode, TreeNode, Node for graphs, etc.) and
@@ -130,6 +144,13 @@ Real samples live in `tests/fixtures/judge/`; parsing is in `src/leetcode/judge.
   `compare_result` ("101" = case 2 failed). Run RE/TLE don't say which case failed.
 - Submit failures carry `last_testcase`, `code_output`, `expected_output`.
 - "Manual" problems (e.g. 141) list driver-only params like `pos` in metaData.
+- Design problems (355 Design Twitter, 146 LRU Cache; fixtures in `tests/fixtures/design/`):
+  metaData `{classname, constructor: {params}, methods: [{name, params, return}], systemdesign: true}`.
+  Ignore top-level `params` there (LRU Cache has a meaningless `[inputs, inputs]`), and read
+  `constructor` only as an own key (`designCtorParams`): every JS object inherits one.
+  A test case is 2 lines: `["LRUCache","put",...]` then `[[2],[1,1],...]`; the expected output
+  is one list, one entry per op (`null` for void). The description writes Input/Output on their
+  own lines, without a colon. Run/Submit responses for design problems: not captured yet.
 
 ## Explain (Claude API)
 - `src/llm/explain.ts` is the only network call outside leetcode.com: official

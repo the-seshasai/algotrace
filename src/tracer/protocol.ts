@@ -1,3 +1,4 @@
+import type { DesignCall } from '../input/design';
 import type { ArgSpec } from '../input/parse';
 
 export interface TraceJob {
@@ -5,6 +6,8 @@ export interface TraceJob {
   code: string;
   methodName: string;
   args: ArgSpec[];
+  /** Design problems: build the class and run these ops instead of calling methodName. */
+  design?: DesignCall;
   recordBudget: number;
   countBudget: number;
 }

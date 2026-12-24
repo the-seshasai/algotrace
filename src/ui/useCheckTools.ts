@@ -4,13 +4,16 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { edgeCases } from '../analysis/edgeCases';
 import { buildExplainPrompt, defaultFocus } from '../analysis/explainPrompt';
 import { firstMismatch, type Marker, type MarkerResult } from '../analysis/markers';
-import { showPlain, toPlain } from '../analysis/values';
+import { showPlain, toPlain, type Plain } from '../analysis/values';
 import { explain } from '../llm/explain';
 import { DEFAULT_SETTINGS, loadSettings, onSettingsChange, type ExplainSettings } from '../llm/settings';
 import { parseConstraints } from '../leetcode/constraints';
 import type { Frame } from '../shared/trace';
 import { TracerClient } from '../tracer/client';
 import type { CheckOutcome } from '../tracer/protocol';
+import { isDesign } from '../shared/metadata';
+import { opViews } from '../analysis/ops';
+import { toLeetCode } from './format';
 import { judgeOnce, runEdgeCases, shrinkInput, type EdgeRun, type Outcome, type ShrinkProgress, type ShrinkResult } from '../tracer/shrinker';
 import type { useController } from './useController';
 
@@ -91,13 +94,17 @@ export function useCheckTools(c: Controller) {
   const prepare = useCallback(async () => {
     const ctx = await c.refresh();
     const meta = ctx?.problem?.meta;
-    if (!ctx?.code || !meta?.name || !meta.params) return { error: 'Need your code and the problem metadata.' } as const;
-    if (!/class\s+Solution\b/.test(reference)) return { error: 'Paste a reference solution (a class Solution with the same method) first.' } as const;
+    const design = isDesign(meta);
+    if (!ctx?.code || !meta || (!design && (!meta.name || !meta.params))) return { error: 'Need your code and the problem metadata.' } as const;
+    const cls = design ? meta.classname! : 'Solution';
+    if (!new RegExp(`class\\s+${cls}\\b`).test(reference)) {
+      return { error: `Paste a reference solution (a class ${cls} with the same ${design ? 'methods' : 'method'}) first.` } as const;
+    }
     helper.current ??= new TracerClient();
     return {
       runner: helper.current,
       judge: { code: ctx.code, reference, meta, unordered },
-      constraints: parseConstraints(ctx.problem?.constraintItems ?? [], meta.params),
+      constraints: parseConstraints(ctx.problem?.constraintItems ?? [], design ? [] : (meta.params ?? [])),
     } as const;
   }, [c, reference, unordered]);
 
@@ -137,6 +144,7 @@ export function useCheckTools(c: Controller) {
     cancelled.current = false;
     const p = await prepare();
     if ('error' in p) return setEdge({ kind: 'error', message: p.error! });
+    if (isDesign(p.judge.meta)) return setEdge({ kind: 'error', message: 'Edge cases are not available for design problems yet.' });
     const base = c.ctx?.problem?.exampleTestcases[0] ?? c.input;
     const cases = edgeCases(p.judge.meta.params ?? [], p.constraints, base);
     if (cases.length === 0) return setEdge({ kind: 'error', message: "Couldn't build edge cases for these parameter types." });
@@ -153,13 +161,18 @@ export function useCheckTools(c: Controller) {
     const t = c.trace;
     if (!t) return null;
     let expected = c.expected;
-    let expectedSource = c.expectedSource === 'leetcode' ? 'LeetCode' : c.expectedSource === 'example' ? "the problem's example" : undefined;
+    let expectedSource =
+      c.expectedSource === 'leetcode' ? 'LeetCode'
+      : c.expectedSource === 'reference' ? 'my brute-force reference'
+      : c.expectedSource === 'example' ? "the problem's example" : undefined;
     if (expected === undefined && compare.kind === 'done' && compare.input === c.tracedInput && compare.outcome.kind !== 'invalid' && 'ref' in compare.outcome) {
-      expected = showPlain(compare.outcome.ref);
+      // Design: keep it JSON so it splits into per-op expected values.
+      expected = t.ops ? JSON.stringify(compare.outcome.ref) : showPlain(compare.outcome.ref);
       expectedSource = 'my brute-force reference';
     }
     // Focus: a marker's wrong write, else the first invariant violation, else exception/end.
-    let focus = defaultFocus(t);
+    // Design problems default to the end of the first wrong op (buildExplainPrompt picks it).
+    let focus: { step: number; reason: string } | undefined = t.ops ? undefined : defaultFocus(t);
     if (markerCheck && markerCheck !== 'all_ok' && markerCheck.lastWrite) {
       focus = { step: markerCheck.lastWrite.step, reason: `where ${markerCheck.marker.name} got a value I didn't expect (I expected ${markerCheck.marker.expected} at step #${markerCheck.marker.step + 1})` };
     } else if (invariantCheck && invariantCheck !== 'running' && invariantCheck.ok) {
@@ -173,8 +186,9 @@ export function useCheckTools(c: Controller) {
       expected,
       expectedSource,
       trace: t,
-      focus,
+      ...(focus ? { focus } : {}),
       problemTitle: c.ctx?.problem?.title,
+      ...(t.ops ? { ops: opViews(t, toLeetCode, expected) } : {}),
     });
   };
 
@@ -190,7 +204,10 @@ export function useCheckTools(c: Controller) {
   };
   const cancelExplain = () => explainAbort.current?.abort();
 
-  const loadInput = (tc: string) => {
+  /** Trace `tc`; with the reference's answer for it (shrink / edge cases), show that as the expected output. */
+  const loadInput = (tc: string, outcome?: Outcome) => {
+    const ref = outcome && outcome.kind !== 'invalid' && 'ref' in outcome ? asLeetCodeText(outcome.ref) : null;
+    if (ref !== null) c.setReferenceExpected(tc, ref);
     c.setInput(tc);
     void c.startTrace(tc);
   };
@@ -233,4 +250,11 @@ export function useCheckTools(c: Controller) {
     invariants, setInvariants, invariantCheck, checkInvariants,
     edge, runEdge, settings, explainState, explainPrompt, runExplain, cancelExplain,
   };
+}
+
+/** A reference result as LeetCode prints it, if it is plain JSON (lists, numbers, strings, null, booleans). */
+function asLeetCodeText(v: Plain): string | null {
+  const ok = (x: unknown): boolean =>
+    x === null || ['number', 'string', 'boolean'].includes(typeof x) || (Array.isArray(x) && x.every(ok));
+  return ok(v) ? JSON.stringify(v) : null;
 }

@@ -379,9 +379,9 @@ def _solution_traceback(exc):
 LAST_TRACE = None  # the most recent trace (a dict), read by checker.py; nothing else
 
 
-def run(code, method, args_json, record_budget=50000, count_budget=5000000):
-    trace = {
-        "version": 2,
+def _new_trace():
+    return {
+        "version": 3,
         "language": "python",
         "status": "ok",
         "steps": [],
@@ -389,6 +389,23 @@ def run(code, method, args_json, record_budget=50000, count_budget=5000000):
         "lineCounts": {},
         "callCounts": {},
     }
+
+
+def _finish(trace, tracer):
+    trace["steps"] = tracer.steps
+    trace["totalLineEvents"] = tracer.total_line_events
+    trace["lineCounts"] = {str(k): v for k, v in tracer.line_counts.items()}
+    trace["callCounts"] = tracer.call_counts
+    repeats = tracer.loop_repeats()
+    if repeats:
+        trace["loopStateRepeats"] = repeats
+    global LAST_TRACE
+    LAST_TRACE = trace
+    return json.dumps(trace, allow_nan=False)
+
+
+def run(code, method, args_json, record_budget=50000, count_budget=5000000):
+    trace = _new_trace()
     ns = {"__name__": "__solution__"}
     exec(compile(PRELUDE, "<prelude>", "exec"), ns)
 
@@ -434,13 +451,95 @@ def run(code, method, args_json, record_budget=50000, count_budget=5000000):
         sys.settrace(None)
         sys.stdout = old_stdout
 
-    trace["steps"] = tracer.steps
-    trace["totalLineEvents"] = tracer.total_line_events
-    trace["lineCounts"] = {str(k): v for k, v in tracer.line_counts.items()}
-    trace["callCounts"] = tracer.call_counts
-    repeats = tracer.loop_repeats()
-    if repeats:
-        trace["loopStateRepeats"] = repeats
-    global LAST_TRACE
-    LAST_TRACE = trace
-    return json.dumps(trace, allow_nan=False)
+    return _finish(trace, tracer)
+
+
+def _snapshot(v):
+    """Copy an op's result right away (LeetCode serialises it before the next call)."""
+    try:
+        import copy
+        return copy.deepcopy(v)
+    except Exception:
+        return v
+
+
+def run_design(code, design_json, record_budget=50000, count_budget=5000000):
+    """Design problems: build the class, then call each op in order, all under one trace.
+
+    design_json: {"classname", "ctor": [ArgSpec], "ops": [{"name", "args": [ArgSpec]}]}
+    Adds trace["ops"] (op 0 = constructor); trace["result"] is the list of op results.
+    """
+    trace = _new_trace()
+    ns = {"__name__": "__solution__"}
+    exec(compile(PRELUDE, "<prelude>", "exec"), ns)
+    try:
+        compiled = compile(code, SOLUTION_FILE, "exec")
+    except SyntaxError as e:
+        trace["status"] = "exception"
+        trace["error"] = "SyntaxError on line %s: %s" % (e.lineno, e.msg)
+        return json.dumps(trace)
+
+    spec = json.loads(design_json)
+    out = io.StringIO()
+    old_stdout = sys.stdout
+    sys.stdout = out
+    tracer = _Tracer(int(record_budget), int(count_budget), out)
+    rh = _Heap()
+    ops = []
+    results = []
+    current = None  # the op record being run
+
+    def call(name, fn, arg_specs):
+        nonlocal current
+        args = [_build(a["type"], json.loads(a["raw"]), ns, a.get("cyclePos")) for a in arg_specs]
+        _check_arity(fn, len(args))
+        shown = [rh.enc(_snapshot(a)) for a in args]
+        current = {"name": name, "args": shown, "firstStep": len(tracer.steps), "lastStep": None, "result": {"t": "none", "v": None}}
+        ops.append(current)
+        sys.settrace(tracer.global_trace)
+        try:
+            res = fn(*args)
+        finally:
+            sys.settrace(None)
+            _close(current)
+        return res
+
+    def _close(op):
+        last = len(tracer.steps) - 1
+        if last < op["firstStep"]:
+            op["firstStep"] = None  # nothing recorded (budget used up)
+        else:
+            op["lastStep"] = last
+
+    try:
+        exec(compiled, ns)  # defines the class; not traced
+        cls = ns.get(spec["classname"])
+        if not isinstance(cls, type):
+            raise LookupError("No `class %s` found in your code." % spec["classname"])
+        obj = call(spec["classname"], cls, spec["ctor"])
+        results.append(None)
+        for op in spec["ops"]:
+            fn = getattr(obj, op["name"], None)
+            if fn is None:
+                raise LookupError("%s has no method `%s`." % (spec["classname"], op["name"]))
+            res = _snapshot(call(op["name"], fn, op["args"]))
+            current["result"] = rh.enc(res)
+            results.append(res)
+    except _StepLimit:
+        trace["status"] = "step_limit"
+        trace["error"] = "Stopped after %d line events (count budget)." % tracer.count_budget
+        if current is not None:
+            current["error"] = "stopped: line budget used up during this operation"
+    except Exception as e:
+        trace["status"] = "exception"
+        trace["error"] = _solution_traceback(e)
+        if current is not None and current is (ops[-1] if ops else None) and len(results) < len(ops):
+            current["error"] = "%s: %s" % (type(e).__name__, e)
+    finally:
+        sys.settrace(None)
+        sys.stdout = old_stdout
+
+    trace["result"] = rh.enc(results)
+    trace["resultHeap"] = rh.finish()
+    trace["ops"] = ops
+    return _finish(trace, tracer)
