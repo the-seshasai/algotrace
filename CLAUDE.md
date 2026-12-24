@@ -10,8 +10,8 @@ failures:
   repeated subproblems, too-slow complexity)
 - Failed Submit: auto-capture the failing test case and trace it
 
-Language support: Python (Pyodide), JavaScript and TypeScript (QuickJS), C++ (Clang compiled
-to wasm), all in the browser. C next, Java later.
+Language support: Python (Pyodide), JavaScript and TypeScript (QuickJS), C++ and C (Clang
+compiled to wasm), all in the browser. Java later.
 Java/C++ later via an optional backend using the SAME trace format.
 
 ## Tech stack
@@ -192,7 +192,27 @@ interface Trace {
 - Size: ~48 MB zipped / ~150 MB installed in total. Speed: ready ~2.6 s, then ~1.5-2 s per
   trace in Chromium (compile + run); hooked loops run ~390M lines/s counting.
 - Known gaps: each run recompiles (inputs are baked into `main`), so the complexity estimate,
-  shrinking and edge cases are slow for C++; no invariants; no exceptions.
+  shrinking and edge cases are slow for C/C++; no invariants; no exceptions.
+
+## C tracer (same worker and toolchain; `instrumentC.ts`, `driverC.ts`, `algotrace_c.h`)
+- The solution is compiled AS C (`config.json` cflags; `malloc` without a cast is C, not C++)
+  with `-include algotrace_c.h`; the generated `main` is C++ (PCH) and calls it `extern "C"`,
+  so inputs, results and the serializer are shared with C++. Calls are `::name(...)`: with
+  `using namespace std`, a C function named `merge` would otherwise meet `std::merge`.
+- No lambdas in C: hooks register variables as (name, kind, ADDRESS) and the runtime reads
+  them live at record time. Kinds: `_Generic` for scalars (`__AT_K`), and from the declared
+  type for arrays (`sizeof`, VLAs too), pointer+size pairs, `int**` + ColSize, user structs
+  (a generated `__at_x_T` field writer, prototyped after the struct, defined after the code).
+  Kind codes live in `algotrace_kinds.h`, shared by C and C++ (they must match).
+- LeetCode's C conventions (confirmed on 1, 56 Merge Intervals, 146 LRU Cache, 2026-12-24):
+  every `T[]` param is followed by `pSize`, `T[][]` by `pSize, pColSize`; array results add
+  `int* returnSize` (and `int** returnColumnSizes`); metaData lists none of these. The driver
+  fills them from the function's own parameter list. A pointer is sized by `<name>Size`
+  (`Len`, `Length`, `Count`, ...), or by `*returnSize` when it is the returned variable.
+  `returnSize`/`returnColumnSizes` are shown by what they point at.
+- Design problems in C: `typedef struct {...} LRUCache;` with `lRUCacheCreate`,
+  `lRUCacheGet`, ... (class name with a lowercase first letter + capitalised method).
+- Not yet: uthash (LeetCode C allows it), arrays of structs by value, invariants.
 
 ## LeetCode endpoints (confirmed on the live site, 2026-12-22)
 Real samples live in `tests/fixtures/judge/`; parsing is in `src/leetcode/judge.ts`.

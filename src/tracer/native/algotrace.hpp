@@ -28,6 +28,7 @@
 #include <utility>
 #include <vector>
 #include <unistd.h>
+#include "algotrace_kinds.h"
 
 // LeetCode's helper types (C++ solutions use them without defining them).
 struct ListNode {
@@ -46,7 +47,31 @@ struct TreeNode {
   TreeNode(int x, TreeNode* left, TreeNode* right) : val(x), left(left), right(right) {}
 };
 
+extern "C" {
+typedef void (*__at_expand_fn)(const void*);
+struct __at_frame {
+  void* impl;
+};
+}
+
 namespace __at {
+
+/** A variable registered by a C solution: read live through its address (algotrace_c.h). */
+struct CVar {
+  const char* name;
+  int kind;
+  int elem;
+  const void* addr;
+  const void* size;
+  const void* cols;
+  long count;
+  long count2;
+  __at_expand_fn expand;
+  const char* tname;
+};
+struct CVal {
+  const CVar* d;
+};
 
 constexpr size_t MAX_ITEMS = 200;      // containers larger than this are recorded as "truncated"
 constexpr size_t MAX_HEAP_OBJS = 1000; // per-step cap on heap objects snapshotted
@@ -187,9 +212,13 @@ struct Enc {
   }
 
   // ---- any value
+  void cval(const CVar& d);                           // a C variable
+  void celem(int kind, const void* at, const CVar& d);  // one element of a C array
+  void cref(const CVar& d);
   template <class T> void v(const T& x) {
     using U = std::remove_cv_t<std::remove_reference_t<T>>;
-    if constexpr (std::is_same_v<U, bool>) prim_bool(x);
+    if constexpr (std::is_same_v<U, CVal>) cval(*x.d);
+    else if constexpr (std::is_same_v<U, bool>) prim_bool(x);
     else if constexpr (is_char_v<U>) prim_str(std::string(1, static_cast<char>(x)));
     else if constexpr (std::is_enum_v<U>) prim_int(static_cast<long long>(x));
     else if constexpr (std::is_integral_v<U> && std::is_signed_v<U>) prim_int(x);
@@ -431,6 +460,9 @@ struct Frame {
     snap = std::forward<S>(s);
   }
   void ret_void();
+  /** C solutions: record the current line (the C hooks already registered the variables). */
+  void touch();
+  void ret_cvar(const CVar& d);
 };
 
 
@@ -814,6 +846,216 @@ TreeNode* make_tree(const std::vector<std::optional<int>>& v) {
   return root;
 }
 
+// ---- C solutions: extern "C" hooks over the same Frame/Enc machinery -----------------------
+struct CFrame {
+  const char* name;
+  int line;
+  Frame* f = nullptr;
+  std::vector<CVar> vars;
+};
+static Enc* g_field_enc = nullptr;  // set while a C struct's expand function writes its fields
+
+void Frame::touch() {
+  if (hash) {
+    hash = false;
+    loop_state();
+  }
+  if (st().steps < st().rb) record("line", *this);
+}
+void Frame::ret_cvar(const CVar& d) {
+  if (!st().stopped && st().steps < st().rb) {
+    std::function<void(Enc&)> rv = [&d](Enc& e) { e.cval(d); };
+    record("return", *this, &rv);
+  }
+  returned = true;
+}
+
+static size_t kind_size(int k) {
+  switch (k) {
+    case AT_BOOL: return sizeof(bool);
+    case AT_CHAR: case AT_SCHAR: case AT_UCHAR: return 1;
+    case AT_SHORT: case AT_USHORT: return sizeof(short);
+    case AT_INT: case AT_UINT: return sizeof(int);
+    case AT_LONG: case AT_ULONG: return sizeof(long);
+    case AT_LLONG: case AT_ULLONG: return sizeof(long long);
+    case AT_FLOAT: return sizeof(float);
+    case AT_DOUBLE: return sizeof(double);
+    case AT_LDOUBLE: return sizeof(long double);
+    default: return sizeof(void*);
+  }
+}
+/** A C string, read without running past the end of wasm memory. */
+static std::string safe_cstr(const char* s) {
+  uintptr_t end = static_cast<uintptr_t>(__builtin_wasm_memory_size(0)) * 65536u;
+  std::string out;
+  for (uintptr_t p = reinterpret_cast<uintptr_t>(s); p < end && out.size() <= MAX_STR; p++) {
+    char c = *reinterpret_cast<const char*>(p);
+    if (!c) break;
+    out += c;
+  }
+  return out;
+}
+static std::string hex(const void* p) {
+  char b[24];
+  std::snprintf(b, sizeof b, "%lx", static_cast<unsigned long>(reinterpret_cast<uintptr_t>(p)));
+  return b;
+}
+
+void Enc::celem(int k, const void* at, const CVar& d) {
+  CVar e{nullptr, k, 0, at, nullptr, nullptr, 0, 0, d.expand, d.tname};
+  if (k == AT_SPTR) e.kind = AT_SPTR;
+  cval(e);
+}
+
+void Enc::cval(const CVar& d) {
+  const void* a = d.addr;
+  switch (d.kind) {
+    case AT_BOOL: return prim_bool(*static_cast<const bool*>(a));
+    case AT_CHAR: return prim_str(std::string(1, *static_cast<const char*>(a)));
+    case AT_SCHAR: return prim_int(*static_cast<const signed char*>(a));
+    case AT_UCHAR: return prim_uint(*static_cast<const unsigned char*>(a));
+    case AT_SHORT: return prim_int(*static_cast<const short*>(a));
+    case AT_USHORT: return prim_uint(*static_cast<const unsigned short*>(a));
+    case AT_INT: return prim_int(*static_cast<const int*>(a));
+    case AT_UINT: return prim_uint(*static_cast<const unsigned*>(a));
+    case AT_LONG: return prim_int(*static_cast<const long*>(a));
+    case AT_ULONG: return prim_uint(*static_cast<const unsigned long*>(a));
+    case AT_LLONG: return prim_int(*static_cast<const long long*>(a));
+    case AT_ULLONG: return prim_uint(*static_cast<const unsigned long long*>(a));
+    case AT_FLOAT: return prim_float(*static_cast<const float*>(a));
+    case AT_DOUBLE: return prim_float(*static_cast<const double*>(a));
+    case AT_LDOUBLE: return prim_float(static_cast<double>(*static_cast<const long double*>(a)));
+    case AT_STR: {
+      const char* s = *static_cast<const char* const*>(a);
+      return s ? prim_str(safe_cstr(s)) : none();
+    }
+    case AT_LIST: return v(*static_cast<ListNode* const*>(a));
+    case AT_TREE: return v(*static_cast<TreeNode* const*>(a));
+    case AT_PTR: {
+      const void* p = *static_cast<const void* const*>(a);
+      return p ? prim_str("0x" + hex(p)) : none();
+    }
+    case AT_ARR: case AT_ARR2: case AT_PARR: case AT_PARR2: case AT_SPTR: case AT_SVAL: return cref(d);
+    default: return prim_str("<unknown>");
+  }
+}
+
+/** Arrays and structs: a reference by address (identity), expanded later. */
+void Enc::cref(const CVar& d) {
+  const void* data = (d.kind == AT_ARR || d.kind == AT_ARR2 || d.kind == AT_SVAL) ? d.addr : *static_cast<const void* const*>(d.addr);
+  if (!data) return none();
+  long n = d.kind == AT_ARR || d.kind == AT_ARR2 ? d.count : d.size ? static_cast<long>(*static_cast<const int*>(d.size)) : -1;
+  if ((d.kind == AT_PARR || d.kind == AT_PARR2) && n < 0) return prim_str("0x" + hex(data));
+  const int* cols = d.kind == AT_PARR2 && d.cols ? *static_cast<const int* const*>(d.cols) : nullptr;
+  std::string tag = d.kind == AT_SPTR || d.kind == AT_SVAL ? std::string("s") + (d.tname ? d.tname : "") : "a" + std::to_string(d.elem) + "k" + std::to_string(d.kind);
+  if (key_mode && (d.kind == AT_ARR || d.kind == AT_PARR) && n >= 0 && n <= 20) {
+    std::string s = "[";
+    size_t es = kind_size(d.elem);
+    for (long i = 0; i < n; i++) {
+      std::string one;
+      Enc sub(one);
+      sub.key_mode = sub.state_mode = true;
+      sub.celem(d.elem, static_cast<const char*>(data) + i * es, d);
+      s += (i ? ", " : "") + Frame::short_repr(one);
+    }
+    s += "]";
+    if (s.size() <= CALL_KEY_ARG_LEN) {
+      o += s;
+      return;
+    }
+  }
+  if (state_mode) {
+    o += tag + "#" + hex(data) + (n >= 0 ? "/" + std::to_string(n) : "");
+    return;
+  }
+  std::string id = prefix + hex(data) + ":" + tag;
+  if (!ids.count(data) || ids[data] != id) {
+    ids[data] = id;
+    CVar copy = d;
+    long count2 = d.count2;
+    pending.emplace_back(id, [copy, data, n, cols, count2](Enc& e) {
+      size_t es = kind_size(copy.elem);
+      if (copy.kind == AT_SPTR || copy.kind == AT_SVAL) {
+        e.o += R"({"t":)";
+        json_str(e.o, copy.tname ? copy.tname : "struct");
+        e.o += R"(,"fields":{)";
+        Enc* saved = g_field_enc;
+        g_field_enc = &e;
+        bool ff = e.field_first;
+        e.field_first = true;
+        if (copy.expand) copy.expand(data);
+        e.field_first = ff;
+        g_field_enc = saved;
+        e.o += "}}";
+        return;
+      }
+      if (n > static_cast<long>(MAX_ITEMS)) return e.trunc(static_cast<size_t>(n));
+      e.o += R"({"t":"list","items":[)";
+      for (long i = 0; i < n; i++) {
+        if (i) e.o += ',';
+        if (copy.kind == AT_ARR2) {
+          // row i of a 2-D array: its own list object
+          CVar row{nullptr, AT_ARR, copy.elem, static_cast<const char*>(data) + i * count2 * es, nullptr, nullptr, count2, 0, nullptr, nullptr};
+          e.cref(row);
+        } else if (copy.kind == AT_PARR2) {
+          const void* rp = static_cast<const void* const*>(data)[i];
+          int rn = cols ? cols[i] : -1;
+          CVar row{nullptr, AT_PARR, copy.elem, &static_cast<const void* const*>(data)[i], nullptr, nullptr, 0, 0, nullptr, nullptr};
+          if (!rp) e.none();
+          else if (rn < 0) e.prim_str("0x" + hex(rp));
+          else {
+            // size comes from cols[i]; point `size` at it
+            row.size = &cols[i];
+            e.cref(row);
+          }
+        } else {
+          e.celem(copy.elem, static_cast<const char*>(data) + i * es, copy);
+        }
+      }
+      e.o += "]}";
+    });
+  }
+  o += R"({"ref":")" + id + "\"}";
+}
+
+}  // namespace __at
+
+extern "C" {
+using namespace __at;
+static CFrame* cf(__at_frame* f) { return static_cast<CFrame*>(f->impl); }
+void __at_c_enter(__at_frame* f, const char* name, int line) { f->impl = new CFrame{name, line}; }
+void __at_c_snap_begin(__at_frame* f) { cf(f)->vars.clear(); }
+void __at_c_var(__at_frame* f, const char* name, int kind, int elem, const void* addr, const void* size, const void* cols, long count,
+                long count2, __at_expand_fn expand, const char* tname) {
+  if (kind == AT_UNKNOWN) return;
+  cf(f)->vars.push_back(CVar{name, kind, elem, addr, size, cols, count, count2, expand, tname});
+}
+void __at_c_call(__at_frame* f) {
+  CFrame* c = cf(f);
+  c->f = new Frame(c->name, c->line, [c](Vars& v) {
+    for (auto& d : c->vars) v(d.name, CVal{&d});
+  });
+}
+int __at_c_L(__at_frame* f, int line) { return L(*cf(f)->f, line) ? 1 : 0; }
+void __at_c_snap_end(__at_frame* f) { cf(f)->f->touch(); }
+void __at_c_ret(__at_frame* f, int kind, int elem, const void* addr, const void* size, const void* cols, __at_expand_fn expand, const char* tname) {
+  CVar d{"", kind, elem, addr, size, cols, 0, 0, expand, tname};
+  cf(f)->f->ret_cvar(d);
+}
+void __at_c_leave(__at_frame* f) {
+  CFrame* c = cf(f);
+  delete c->f;  // records the return if none was recorded, and pops the frame
+  delete c;
+  f->impl = nullptr;
+}
+void __at_c_field(const char* name, int kind, int elem, const void* addr, const void* size, const void* cols, long count, long count2,
+                  __at_expand_fn expand, const char* tname) {
+  if (!g_field_enc || kind == AT_UNKNOWN) return;
+  CVar d{name, kind, elem, addr, size, cols, count, count2, expand, tname};
+  g_field_enc->f(name, CVal{&d});
+}
+}
+namespace __at {
 }  // namespace __at
 #endif
 

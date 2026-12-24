@@ -22,6 +22,8 @@ export interface RunOptions {
   typescript?: boolean;
   /** Which tracer runs it, when going through a TracerPool (default python). */
   language?: TracerLanguage;
+  /** Native tracer only: the code is C, not C++. */
+  c?: boolean;
   recordBudget?: number;
   countBudget?: number;
   timeoutMs?: number;
@@ -35,7 +37,7 @@ export const DEFAULT_TIMEOUT_MS = 45_000;
 
 /** Which tracer a client drives. */
 export type TracerLanguage = 'python' | 'javascript' | 'cpp';
-const LANG_LABEL: Record<TracerLanguage, string> = { python: 'Python', javascript: 'JavaScript', cpp: 'C++' };
+const LANG_LABEL: Record<TracerLanguage, string> = { python: 'Python', javascript: 'JavaScript', cpp: 'C/C++' };
 
 export class TracerClient {
   constructor(readonly language: TracerLanguage = 'python') {}
@@ -74,6 +76,7 @@ export class TracerClient {
       args: opts.args,
       ...(opts.design ? { design: opts.design } : {}),
       ...(opts.typescript ? { typescript: true } : {}),
+      ...(opts.c ? { c: true } : {}),
       recordBudget: opts.recordBudget ?? DEFAULT_RECORD_BUDGET,
       countBudget: opts.countBudget ?? DEFAULT_COUNT_BUDGET,
     };

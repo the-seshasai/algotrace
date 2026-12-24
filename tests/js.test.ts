@@ -284,6 +284,8 @@ describe('language routing and display', () => {
     expect(editorCodeLang('typescript')).toEqual({ language: 'javascript', typescript: true });
     expect(editorCodeLang('cpp')).toEqual({ language: 'cpp', typescript: false });
     expect(editorCodeLang('java')).toBeNull();
+    expect(editorCodeLang('c')).toEqual({ language: 'cpp', typescript: false, c: true });
+    expect(guessCodeLang('int* twoSum(int* nums, int numsSize, int target, int* returnSize) {\n    return 0;\n}').c).toBe(true);
     expect(guessCodeLang('class Solution {\npublic:\n    int f(vector<int>& a) { return a.size(); }\n};').language).toBe('cpp');
     expect(guessCodeLang('class Solution:\n    def f(self): pass').language).toBe('python');
     expect(guessCodeLang('var f = function(a) { return a; };')).toEqual({ language: 'javascript', typescript: false });

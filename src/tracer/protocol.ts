@@ -10,6 +10,8 @@ export interface TraceJob {
   design?: DesignCall;
   /** JavaScript tracer only: strip TypeScript types first. */
   typescript?: boolean;
+  /** Native tracer only: the code is C (compiled as C, driven by a C++ main). */
+  c?: boolean;
   recordBudget: number;
   countBudget: number;
 }

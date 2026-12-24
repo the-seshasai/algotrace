@@ -20,6 +20,8 @@ export function toTraceLanguage(monacoId: string | null | undefined): Language |
 export interface CodeLang {
   language: 'python' | 'javascript' | 'cpp';
   typescript: boolean;
+  /** cpp tracer only: the code is C. */
+  c?: boolean;
 }
 
 /** From the editor's Monaco language id. null: not a language AlgoTrace can trace. */
@@ -29,11 +31,16 @@ export function editorCodeLang(monacoId: string | null | undefined): CodeLang | 
   if (id === 'javascript') return { language: 'javascript', typescript: false };
   if (id === 'typescript') return { language: 'javascript', typescript: true };
   if (id === 'cpp' || id === 'c++') return { language: 'cpp', typescript: false };
+  if (id === 'c') return { language: 'cpp', typescript: false, c: true };
   return null;
 }
 
 /** Best guess for pasted code (the Check tab's reference solution). */
 export function guessCodeLang(src: string): CodeLang {
+  // C: functions and structs only, LeetCode's C conventions (returnSize, struct ListNode*, malloc).
+  if (!/\bclass\s+\w+|\bdef\s|\bfunction\b|=>|\bpublic\s*:|std::|\bvector\s*</.test(src) && /\breturnSize\b|\bstruct\s+\w+\s*\*|\bmalloc\s*\(|^\s*(int|bool|char|double|long|void)\s*\**\s*\w+\s*\([^)]*\)\s*\{/m.test(src)) {
+    return { language: 'cpp', typescript: false, c: true };
+  }
   if (/#include\s*<|\b(vector|unordered_map|string)\s*<|\bpublic\s*:|->\s*\w+\s*[;)]|\bnullptr\b/.test(src) && !/\bdef\s|\bfunction\b|=>/.test(src)) {
     return { language: 'cpp', typescript: false };
   }
@@ -42,4 +49,4 @@ export function guessCodeLang(src: string): CodeLang {
   return { language: 'javascript', typescript: ts };
 }
 
-export const SUPPORTED_LANGUAGES = 'Python3, JavaScript, TypeScript and C++';
+export const SUPPORTED_LANGUAGES = 'Python3, JavaScript, TypeScript, C++ and C';

@@ -9,15 +9,22 @@ import config from './config.json';
 import { cppDriver } from './driver';
 import { bitsAll, preH } from './headers.mjs';
 import { CppInstrumentError, instrumentCpp } from './instrument';
+import { CDriverError, cDriver } from './driverC';
+import { instrumentC } from './instrumentC';
 
 type Tree = { [name: string]: Tree | string | Uint8Array };
 export interface CppToolchain {
   runClang: (args: string[], files: Tree, opts?: { stderr?: (b: Uint8Array | null) => void; stdout?: (b: Uint8Array | null) => void }) => Promise<Tree | undefined> | Tree | undefined;
   parser: Parser;
+  /** The C grammar (C solutions). */
+  parserC?: Parser;
   pch: Uint8Array;
   /** algotrace_rt.o: the runtime's non-template code, compiled at build time. */
   runtimeObject: Uint8Array;
   runtimeHeader: string;
+  /** algotrace_kinds.h (shared by the C and C++ runtimes) and algotrace_c.h (the C hooks). */
+  kindsHeader: string;
+  cHeader: string;
 }
 
 const STACK_BYTES = 16 * 1024 * 1024; // wasm-ld's default 64 KB is too shallow for LeetCode recursion
@@ -32,9 +39,9 @@ export function clangErrors(stderr: string, methodName: string): string {
   const lines = stderr.split('\n');
   const out: string[] = [];
   for (const l of lines) {
-    const m = /^(solution\.cpp|algotrace-main\.cpp):(\d+):(\d+): (error|fatal error): (.*)$/.exec(l);
+    const m = /^(solution\.cpp|solution\.c|algotrace-main\.cpp):(\d+):(\d+): (error|fatal error): (.*)$/.exec(l);
     if (!m) continue;
-    if (m[1] === 'solution.cpp') out.push(`Line ${m[2]}: ${m[5]}`);
+    if (m[1] !== 'algotrace-main.cpp') out.push(`Line ${m[2]}: ${m[5]}`);
     else out.push(`Calling \`${methodName || 'your class'}\` failed: ${m[5]} (does the method name and parameter list match the problem's?)`);
     if (out.length >= 6) break;
   }
@@ -53,34 +60,72 @@ export function trapMessage(e: unknown): string {
 }
 
 export async function runCppJob(tc: CppToolchain, job: TraceJob): Promise<string> {
-  let code: string;
-  try {
-    code = instrumentCpp(tc.parser, job.code).code;
-  } catch (e) {
-    if (e instanceof CppInstrumentError && e.parse) {
-      // The parser choked: compile the code as written so Clang can explain the real error.
-      code = job.code;
-    } else return errorTrace(e instanceof CppInstrumentError ? e.message : `Could not prepare the code: ${String(e)}`);
-  }
-  const source = `#line 1 "solution.cpp"\n${code}\n#line 1 "algotrace-main.cpp"\n${cppDriver(job)}`;
-  const files: Tree = {
-    'pre.h': preH(), 'bits_all.h': bitsAll(config.headers), 'algotrace.hpp': tc.runtimeHeader, 'pre.h.pch': tc.pch, 'solution.cpp': source,
-    'algotrace_rt.o': tc.runtimeObject,
-  };
-  let stderr = '';
+  return runNativeJob(tc, job, 'cpp');
+}
+
+/** Compile C++ (one TU) or C (the solution as C + a C++ driver), returning the wasm or an error trace. */
+async function compile(tc: CppToolchain, job: TraceJob, lang: 'cpp' | 'c'): Promise<{ wasm: Uint8Array } | { error: string }> {
   const dec = new TextDecoder();
-  let out: Tree | undefined;
+  let stderr = '';
+  const opts = { stderr: (b: Uint8Array | null) => { if (b) stderr += dec.decode(b); }, stdout: () => {} };
+  const files: Tree = {
+    'pre.h': preH(), 'bits_all.h': bitsAll(config.headers), 'algotrace.hpp': tc.runtimeHeader, 'pre.h.pch': tc.pch,
+    'algotrace_rt.o': tc.runtimeObject, 'algotrace_kinds.h': tc.kindsHeader, 'algotrace_c.h': tc.cHeader,
+  };
+  const link = ['algotrace_rt.o', ...config.flags, `-Wl,-z,stack-size=${STACK_BYTES}`, '-o', 'a.wasm'];
   try {
-    out = await tc.runClang(
-      ['clang++', '-include-pch', 'pre.h.pch', '-include', 'pre.h', 'solution.cpp', 'algotrace_rt.o', ...config.flags, `-Wl,-z,stack-size=${STACK_BYTES}`, '-o', 'a.wasm'],
-      files,
-      { stderr: (b) => { if (b) stderr += dec.decode(b); }, stdout: () => {} },
-    );
+    if (lang === 'cpp') {
+      let code: string;
+      try {
+        code = instrumentCpp(tc.parser, job.code).code;
+      } catch (e) {
+        // The parser choked: compile the code as written so Clang can explain the real error.
+        if (e instanceof CppInstrumentError && e.parse) code = job.code;
+        else return { error: e instanceof CppInstrumentError ? e.message : `Could not prepare the code: ${String(e)}` };
+      }
+      files['solution.cpp'] = `#line 1 "solution.cpp"\n${code}\n#line 1 "algotrace-main.cpp"\n${cppDriver(job)}`;
+      const out = await tc.runClang(['clang++', '-include-pch', 'pre.h.pch', '-include', 'pre.h', 'solution.cpp', ...link], files, opts);
+      const wasm = out?.['a.wasm'];
+      return wasm instanceof Uint8Array ? { wasm } : { error: clangErrors(stderr, job.methodName) };
+    }
+    if (!tc.parserC) return { error: 'The C parser is not loaded.' };
+    let inst;
+    try {
+      inst = instrumentC(tc.parserC, job.code);
+    } catch (e) {
+      if (e instanceof CppInstrumentError && e.parse) {
+        // Let Clang explain the syntax error.
+        files['solution.c'] = job.code;
+        await tc.runClang(['clang', ...config.cflags, '-include', 'algotrace_c.h', '-c', 'solution.c', '-o', 'solution.o'], files, opts);
+        return { error: clangErrors(stderr, job.methodName) || 'Syntax error.' };
+      }
+      return { error: e instanceof CppInstrumentError ? e.message : `Could not prepare the code: ${String(e)}` };
+    }
+    let driver: string;
+    try {
+      driver = cDriver(job, inst.functions, inst.typedefs);
+    } catch (e) {
+      return { error: e instanceof CDriverError ? e.message : String(e) };
+    }
+    files['solution.c'] = `#line 1 "solution.c"\n${inst.code}`;
+    const obj = await tc.runClang(['clang', ...config.cflags, '-include', 'algotrace_c.h', '-c', 'solution.c', '-o', 'solution.o'], files, opts);
+    const o = obj?.['solution.o'];
+    if (!(o instanceof Uint8Array)) return { error: clangErrors(stderr, job.methodName) };
+    files['solution.o'] = o;
+    files['main.cpp'] = `#line 1 "algotrace-main.cpp"\n${driver}`;
+    const out = await tc.runClang(['clang++', '-include-pch', 'pre.h.pch', '-include', 'pre.h', 'main.cpp', 'solution.o', ...link], files, opts);
+    const wasm = out?.['a.wasm'];
+    return wasm instanceof Uint8Array ? { wasm } : { error: clangErrors(stderr, job.methodName) };
   } catch {
-    return errorTrace(clangErrors(stderr, job.methodName));
+    return { error: clangErrors(stderr, job.methodName) };
   }
-  const wasm = out?.['a.wasm'];
-  if (!(wasm instanceof Uint8Array)) return errorTrace(clangErrors(stderr, job.methodName));
+}
+
+export async function runNativeJob(tc: CppToolchain, job: TraceJob, lang: 'cpp' | 'c'): Promise<string> {
+  const compiled = await compile(tc, job, lang);
+  if ('error' in compiled) return errorTrace(compiled.error);
+  const wasm = compiled.wasm;
+  const dec = new TextDecoder();
 
   // ---- run, collecting stdout and trace lines in order
   const trace = emptyTrace();

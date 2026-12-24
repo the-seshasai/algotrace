@@ -54,7 +54,7 @@ export async function judgeOnce(runner: ProbeRunner, j: JudgeInput, testcase: st
     call = { methodName: j.meta.name!, args: toCallArgs(j.meta, parsed.value) };
   }
   const opts = { ...call, recordBudget: 0, countBudget: BUDGET, timeoutMs: 10_000 };
-  const as = (l: CodeLang | undefined) => (l ? { language: l.language, typescript: l.typescript } : {});
+  const as = (l: CodeLang | undefined) => (l ? { language: l.language, typescript: l.typescript, c: !!l.c } : {});
   const ref = await runner.run({ ...opts, ...as(j.refLang), code: j.reference });
   if (!ref.ok) return { kind: 'invalid', why: `reference: ${ref.error}`, cause: 'reference' };
   if (ref.trace.status !== 'ok') {

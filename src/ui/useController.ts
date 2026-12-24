@@ -104,7 +104,7 @@ export function useController() {
     const c = pool.get(activeLang);
     if (!listening.current.has(activeLang)) {
       listening.current.add(activeLang);
-      const label = { python: 'Python', javascript: 'JavaScript', cpp: 'the C++ compiler' }[activeLang];
+      const label = { python: 'Python', javascript: 'JavaScript', cpp: 'the C/C++ compiler' }[activeLang];
       setStatus((s) => ({ ...s, [activeLang]: { ok: null, info: `Loading ${label}…` } }));
       c.onReady((ok, info) => setStatus((s) => ({ ...s, [activeLang]: { ok, info } })));
     }
@@ -139,14 +139,14 @@ export function useController() {
     if (isDesign(meta)) {
       const call = parseDesign(meta, testcase);
       if (!call.ok) return setRun({ kind: 'error', message: call.error });
-      job = { code: c.code, methodName: '', args: [], design: call.value, language: lang.language, typescript: lang.typescript };
+      job = { code: c.code, methodName: '', args: [], design: call.value, language: lang.language, typescript: lang.typescript, c: !!lang.c };
     } else {
       if (!meta?.name || !meta.params) {
         return setRun({ kind: 'error', message: 'Problem metadata is missing; cannot tell which method to call.' });
       }
       const parsed = parseTestcase(meta.params, testcase);
       if (!parsed.ok) return setRun({ kind: 'error', message: parsed.error });
-      job = { code: c.code, methodName: meta.name, args: toCallArgs(meta, parsed.value), language: lang.language, typescript: lang.typescript };
+      job = { code: c.code, methodName: meta.name, args: toCallArgs(meta, parsed.value), language: lang.language, typescript: lang.typescript, c: !!lang.c };
     }
 
     setRun({ kind: 'running' });

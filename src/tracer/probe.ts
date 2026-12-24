@@ -80,7 +80,7 @@ export async function runProbe(runner: ProbeRunner, o: ProbeOptions): Promise<Pr
       }
       const out = await runner.run({
         code: o.code,
-        ...(o.lang ? { language: o.lang.language, typescript: o.lang.typescript } : {}),
+        ...(o.lang ? { language: o.lang.language, typescript: o.lang.typescript, c: !!o.lang.c } : {}),
         methodName: o.meta.name,
         args: toCallArgs(o.meta, parsed.value),
         recordBudget: 0,

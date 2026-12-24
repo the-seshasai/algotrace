@@ -32,9 +32,9 @@ helps you see where your code stops doing what you meant it to do.
   WebAssembly). Nothing is uploaded, except to Claude when you click *Explain*, which is
   optional.
 
-> **Languages:** **Python3**, **JavaScript**, **TypeScript** and **C++** (pick one in LeetCode's
-> language menu). Everything runs in your browser; C++ is compiled by a copy of Clang that
-> ships inside the extension.
+> **Languages:** **Python3**, **JavaScript**, **TypeScript**, **C++** and **C** (pick one in
+> LeetCode's language menu). Everything runs in your browser; C and C++ are compiled by a copy
+> of Clang that ships inside the extension.
 
 ---
 
@@ -85,7 +85,7 @@ To update: `git pull`, `npm run build`, click ↻ on the extension's card in
 ## Quick start
 
 1. Open any problem on [leetcode.com](https://leetcode.com/problemset/) and choose
-   **Python3**, **JavaScript**, **TypeScript** or **C++**.
+   **Python3**, **JavaScript**, **TypeScript**, **C++** or **C**.
 2. Click the extension icon. The side panel opens with your code and the problem's
    first example already loaded.
 3. Click **Trace**.
@@ -260,7 +260,7 @@ anything on LeetCode by itself.
 
 | Problem | Fix |
 |---|---|
-| "AlgoTrace supports Python3, JavaScript, TypeScript and C++" | Switch LeetCode's language menu to one of those, then click **Reload from page**. |
+| "AlgoTrace supports Python3, JavaScript, TypeScript, C++ and C" | Switch LeetCode's language menu to one of those, then click **Reload from page**. |
 | C++ says "Loading the C++ compiler…" | The first C++ trace after opening the panel loads the compiler (a few seconds). Each trace then compiles your code (about 2 s). |
 | C++ "Runtime error: a safety check stopped the program" | Your code hit a null pointer, an index out of range, signed integer overflow or division by zero — the same things LeetCode reports as runtime errors. The error names the line. |
 | "… is not defined (LeetCode preloads some libraries …)" | LeetCode's JavaScript has libraries like `MinPriorityQueue` built in; AlgoTrace doesn't provide them yet. |

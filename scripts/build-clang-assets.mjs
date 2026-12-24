@@ -23,14 +23,16 @@ mkdirSync(tsOut, { recursive: true });
 cpSync(clangSrc, clangOut, { recursive: true });
 cpSync(join(nm, 'web-tree-sitter', 'tree-sitter.wasm'), join(tsOut, 'tree-sitter.wasm'));
 cpSync(join(nm, 'tree-sitter-cpp', 'tree-sitter-cpp.wasm'), join(tsOut, 'tree-sitter-cpp.wasm'));
+cpSync(join(nm, 'tree-sitter-c', 'tree-sitter-c.wasm'), join(tsOut, 'tree-sitter-c.wasm'));
 
 const native = join(root, 'src', 'tracer', 'native');
 const config = JSON.parse(readFileSync(join(native, 'config.json'), 'utf8'));
 const runtime = readFileSync(join(native, 'algotrace.hpp'), 'utf8');
 const runtimeImpl = readFileSync(join(native, 'algotrace_rt.cpp'), 'utf8');
+const kinds = readFileSync(join(native, 'algotrace_kinds.h'), 'utf8');
 const { preH, bitsAll } = await import(join(native, 'headers.mjs'));
 const clangVersion = JSON.parse(readFileSync(join(nm, '@yowasp', 'clang', 'package.json'), 'utf8')).version;
-const stamp = createHash('sha256').update(JSON.stringify([clangVersion, config.flags, preH(), bitsAll(config.headers), runtime, runtimeImpl])).digest('hex');
+const stamp = createHash('sha256').update(JSON.stringify([clangVersion, config.flags, preH(), bitsAll(config.headers), runtime, runtimeImpl, kinds])).digest('hex');
 const stampFile = join(clangOut, 'pre.h.pch.stamp');
 if (existsSync(stampFile) && readFileSync(stampFile, 'utf8') === stamp && existsSync(join(clangOut, 'pre.h.pch')) && existsSync(join(clangOut, 'algotrace_rt.o'))) {
   console.log('[clang-assets] toolchain copied; precompiled header up to date');
@@ -40,12 +42,12 @@ console.log('[clang-assets] building the precompiled header (about 15-30 s, once
 const { runClang } = await import('@yowasp/clang');
 const t0 = Date.now();
 const out = await runClang(['clang++', '-x', 'c++-header', 'pre.h', ...config.flags, '-o', 'pre.h.pch'], {
-  'pre.h': preH(), 'bits_all.h': bitsAll(config.headers), 'algotrace.hpp': runtime,
+  'pre.h': preH(), 'bits_all.h': bitsAll(config.headers), 'algotrace.hpp': runtime, 'algotrace_kinds.h': kinds,
 });
 writeFileSync(join(clangOut, 'pre.h.pch'), out['pre.h.pch']);
 // The runtime's non-template code, compiled once and linked into every solution.
 const rt = await runClang(['clang++', '-c', 'algotrace_rt.cpp', ...config.flags, '-o', 'algotrace_rt.o'], {
-  'algotrace_rt.cpp': runtimeImpl, 'algotrace.hpp': runtime,
+  'algotrace_rt.cpp': runtimeImpl, 'algotrace.hpp': runtime, 'algotrace_kinds.h': kinds,
 });
 writeFileSync(join(clangOut, 'algotrace_rt.o'), rt['algotrace_rt.o']);
 writeFileSync(stampFile, stamp);
