@@ -21,12 +21,13 @@ import { frameLocals } from './locals';
 import { ResultChips, ResultPanel } from './ResultPanel';
 import { StepControls, stepText } from './StepControls';
 import { useController } from './useController';
+import { useSplit } from './useSplit';
 import { usePlayback } from './usePlayback';
 import { ValueTree } from './ValueTree';
 import { RecursionTreeView } from './viz/RecursionTreeView';
 import { StructurePanel } from './viz/StructurePanel';
 
-type Tab = 'code' | 'structures' | 'variables' | 'recursion' | 'speed' | 'check';
+type Tab = 'structures' | 'variables' | 'recursion' | 'speed' | 'check';
 
 export function App() {
   const c = useController();
@@ -39,6 +40,7 @@ export function App() {
   const [inputOpen, setInputOpen] = useState(true);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const tools = useCheckTools(c);
+  const split = useSplit();
   const [marking, setMarking] = useState<{ name: string; value: string } | null>(null);
   useEffect(() => setMarking(null), [c.step]);
   // A finished trace folds the input to one line, so the tabs get the room.
@@ -197,12 +199,19 @@ export function App() {
       {c.trace && cur && (
         <>
           <nav className="tabs" role="tablist">
-            {tabButton('code', 'Code')}
             {tabButton('structures', 'Structures')}
             {tabButton('variables', 'Variables')}
             {hasRecursion && tabButton('recursion', <>Recursion <span className="muted">{recTree.nodes.size}</span></>)}
             {tabButton('speed', <>Speed{c.trace.status === 'step_limit' && <span className="bad"> ●</span>}</>)}
             {tabButton('check', <>Check{tools.markers.length > 0 && <span className="muted"> {tools.markers.length}</span>}</>)}
+            <button
+              className={`expand-btn${split.expanded ? ' on' : ''}`}
+              aria-pressed={split.expanded}
+              onClick={() => split.setExpanded(!split.expanded)}
+              title={split.expanded ? 'Show the code again' : 'Hide the code so this tab fills the panel'}
+            >
+              {split.expanded ? '⤡ Show code' : '⤢ Expand'}
+            </button>
           </nav>
 
           <div className="stepbar">
@@ -216,7 +225,7 @@ export function App() {
               setSpeed={pb.setSpeed}
             />
             {ops && <OpsTimeline views={ops} current={opAtStep(ops, c.step)} firstWrong={firstWrong} onJump={jumpToStep} />}
-            <button className="linestrip" onClick={() => setTab('code')} title="Show the code">
+            <button className="linestrip" onClick={() => split.setExpanded(false)} title="Show the code">
               <span className="ls-where">
                 {stepText(cur)}
                 {frame && cur.event === 'line' && ` · ${frame.func}()`}
@@ -230,24 +239,26 @@ export function App() {
             {cur.exception && <div className="banner bad">{cur.exception}</div>}
           </div>
 
-          <div className={`tab-body tab-${tab}`}>
-            {(tab === 'code' || tab === 'structures') && (
-              <div className="duo">
-                <div className={`pane pane-code${tab === 'code' ? ' sel' : ''}`}>
-                  <CodeView code={c.tracedCode} line={cur.line} className="tall" />
-                  {returned}
-                  {cur.stdout && (
-                    <>
-                      <h2>Printed</h2>
-                      <pre className="stdout">{cur.stdout}</pre>
-                    </>
-                  )}
-                  {callStack}
-                </div>
-                <div className={`pane pane-structures${tab === 'structures' ? ' sel' : ''}`}>
-                  <StructurePanel step={cur} prev={prev} frameIdx={frameIdx} listSlots={listSlots} graphUnion={graphUnion} indexUse={indexUse} />
-                </div>
+          <div ref={split.box} className={`work${split.expanded ? ' expanded' : ''}`} style={{ '--split': `${split.frac * 100}%` } as CSSProperties}>
+          {!split.expanded && (
+            <>
+              <div className="code-pane">
+                <CodeView
+                  code={c.tracedCode}
+                  line={cur.line}
+                  className="tall"
+                  {...(tab === 'speed' && heat ? { heat, onLineClick: jumpToLine } : {})}
+                />
               </div>
+              <div className="divider" {...split.divider} />
+            </>
+          )}
+          <div className={`tab-body tab-${tab}`}>
+            {tab === 'structures' && (
+              <>
+                {returned}
+                <StructurePanel step={cur} prev={prev} frameIdx={frameIdx} listSlots={listSlots} graphUnion={graphUnion} indexUse={indexUse} />
+              </>
             )}
             {tab === 'variables' && frame && (
               <>
@@ -308,9 +319,10 @@ export function App() {
                 onStartProbe={() => void c.startProbe()}
                 onCancelProbe={c.cancelProbe}
                 onJumpToLine={jumpToLine}
-                {...(heat ? { heat } : {})}
+                {...(heat && split.expanded ? { heat } : {})}
               />
             )}
+          </div>
           </div>
         </>
       )}
