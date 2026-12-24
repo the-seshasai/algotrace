@@ -1,4 +1,18 @@
-# LeetCode Visual Debugger
+<p align="center">
+  <img src="assets/logo.svg" width="112" alt="LeetCode Visual Debugger logo">
+</p>
+
+<h1 align="center">LeetCode Visual Debugger</h1>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license"></a>
+  <img src="https://img.shields.io/badge/Chrome-Manifest%20V3-4285F4.svg" alt="Chrome MV3">
+  <img src="https://img.shields.io/badge/language-Python%203-3776AB.svg" alt="Python 3">
+</p>
+
+<p align="center">
+  <img src="docs/media/linked-list.gif" width="720" alt="Stepping through Reverse Linked List">
+</p>
 
 A Chrome extension that runs your LeetCode solution step by step, in a side panel next to
 the problem. It shows how every variable, array, linked list, tree and graph changes, and
@@ -18,6 +32,22 @@ helps you see where your code stops doing what you meant it to do.
 
 > **Language:** Python 3 only for now (pick **Python3** in LeetCode's language menu).
 > JavaScript is planned next.
+
+---
+
+## See it in action
+
+The full tour is in one video: [full-demo.mp4](docs/media/full-demo.mp4) (3 min).
+
+| | |
+|---|---|
+| **Arrays and pointers**: `i`, `l`, `r` drawn as arrows<br><img src="docs/media/two-pointers.gif" width="420" alt="3Sum with pointer arrows"> | **Trees**: tidy layout, current node highlighted<br><img src="docs/media/tree.gif" width="420" alt="Maximum depth of a binary tree"> |
+| **Recursion tree**: repeated calls flagged (missing memo)<br><img src="docs/media/recursion.gif" width="420" alt="Fibonacci recursion tree"> | **Graphs**: visited, queued and current nodes<br><img src="docs/media/graph.gif" width="420" alt="BFS on a graph"> |
+| **Infinite loop caught**: Speed tab explains why<br><img src="docs/media/tle.gif" width="420" alt="Binary search stuck in a loop"> | **Complexity estimate**: growth vs. the size limit<br><img src="docs/media/complexity.gif" width="420" alt="Complexity estimate for brute-force Two Sum"> |
+| **Submit capture**: failing test loaded for you<br><img src="docs/media/submit.gif" width="420" alt="Time Limit Exceeded captured from Submit"> | **Wrong Answer**: shrink to the smallest failing input<br><img src="docs/media/wrong-answer.gif" width="420" alt="Shrinking a failing input against a reference"> |
+
+<sub>The demos use a stand-in problem page so they can be recorded offline. On
+leetcode.com the panel behaves the same way.</sub>
 
 ---
 
@@ -229,3 +259,9 @@ produces, and the LeetCode endpoints the extension reads. In short:
 
 Built with [WXT](https://wxt.dev/), React, TypeScript, [Pyodide](https://pyodide.org/)
 and [Cytoscape.js](https://js.cytoscape.org/).
+
+---
+
+## License
+
+[MIT](LICENSE). Not affiliated with or endorsed by LeetCode.
