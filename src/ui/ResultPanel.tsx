@@ -1,6 +1,7 @@
 import { firstWrongOp, type OpView } from '../analysis/ops';
 import type { Trace } from '../shared/trace';
 import { sameOutput, toLeetCode } from './format';
+import { clip } from './viz/svg';
 
 interface Props {
   trace: Trace;
@@ -91,6 +92,47 @@ function OpsSummary({ ops, onJumpStep }: { ops: OpView[]; onJumpStep?: (step: nu
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+const SHORT_STATUS: Record<Trace['status'], string> = {
+  ok: 'Finished',
+  exception: 'Raised an exception',
+  step_limit: 'Step budget used up',
+  killed: 'Stopped',
+};
+
+/** One line of chips: the verdict at a glance. Details open the full ResultPanel. */
+export function ResultChips({ trace, expected, ms, ops, open, onToggle }: Props & { open: boolean; onToggle: () => void }) {
+  const output = trace.result ? toLeetCode(trace.result, trace.resultHeap ?? {}) : null;
+  const verdict = output !== null && expected !== undefined ? sameOutput(output, expected) : null;
+  const compared = ops?.filter((o) => o.ok !== null) ?? [];
+  const opsOk = compared.filter((o) => o.ok).length;
+  return (
+    <div className="result-chips">
+      {trace.status !== 'ok' && (
+        <span className="rchip bad" title={trace.error ?? STATUS_TEXT[trace.status]}>
+          {SHORT_STATUS[trace.status]}
+          {trace.error ? `: ${clip(trace.error.split('\n').filter(Boolean).at(-1) ?? '', 40)}` : ''}
+        </span>
+      )}
+      {compared.length > 0 && (
+        <span className={`rchip ${opsOk === compared.length ? 'ok' : 'bad'}`}>
+          {opsOk} of {compared.length} ops match
+        </span>
+      )}
+      {output !== null && !ops && (
+        <span className={`rchip ${verdict === true ? 'ok' : verdict === false ? 'bad' : ''}`} title={`Output: ${output}${expected !== undefined ? `\nExpected: ${expected}` : ''}`}>
+          Output <code>{clip(output, 28)}</code>
+          {verdict === true ? ' · matches' : verdict === false ? ' · differs' : ''}
+        </span>
+      )}
+      <span className="muted small">
+        {ms !== null && `${ms} ms · `}
+        {trace.totalLineEvents.toLocaleString()} lines
+      </span>
+      <button className="link" onClick={onToggle} aria-expanded={open}>{open ? 'hide details' : 'details'}</button>
     </div>
   );
 }

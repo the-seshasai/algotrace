@@ -6,6 +6,7 @@ import { fmtCount, speedFindings } from '../analysis/speedSummary';
 import type { Trace } from '../shared/trace';
 import type { ProbeState } from './useController';
 import { clip } from './viz/svg';
+import { CodeView } from './CodeView';
 
 interface Props {
   trace: Trace | null;
@@ -14,6 +15,8 @@ interface Props {
   onStartProbe: () => void;
   onCancelProbe: () => void;
   onJumpToLine: (line: number) => void;
+  /** Line -> heat level 1..5, drawn over the code. */
+  heat?: Map<number, number>;
 }
 
 const STOPPED: Record<string, string> = {
@@ -27,7 +30,7 @@ const STOPPED: Record<string, string> = {
 function Chart({ points, est, lang }: { points: ProbePoint[]; est: ComplexityEstimate | null; lang: Language | undefined }) {
   if (points.length < 2) return null;
   const LIMITS = limitsFor(lang);
-  const W = 300, H = 150, P = 28;
+  const W = 520, H = 200, P = 28;
   const maxX = Math.max(est?.maxN ?? 0, ...points.map((p) => p.n));
   const maxY = Math.max(est?.projectedAtMax && Number.isFinite(est.projectedAtMax) ? est.projectedAtMax : 0, LIMITS.risky, ...points.map((p) => p.events));
   const minX = Math.min(...points.map((p) => p.n));
@@ -36,7 +39,7 @@ function Chart({ points, est, lang }: { points: ProbePoint[]; est: ComplexityEst
   const ly = (e: number) => H - P - ((Math.log(Math.max(e, 1)) - Math.log(minY)) / Math.max(1e-9, Math.log(maxY) - Math.log(minY))) * (H - P - 8);
   const last = points.filter((p) => !p.capped).at(-1);
   return (
-    <svg className="speed-chart" width={W} height={H} role="img" aria-label="Line runs by input size (log-log)">
+    <svg className="speed-chart" viewBox={`0 0 ${W} ${H}`} width="100%" style={{ maxWidth: W * 1.4 }} role="img" aria-label="Line runs by input size (log-log)">
       {[LIMITS.ok, LIMITS.risky].map((y, i) => (
         <g key={y}>
           <line x1={P} x2={W - 8} y1={ly(y)} y2={ly(y)} className={i ? 'lim-bad' : 'lim-warn'} />
@@ -58,7 +61,7 @@ function Chart({ points, est, lang }: { points: ProbePoint[]; est: ComplexityEst
   );
 }
 
-export function SpeedTab({ trace, code, probe, onStartProbe, onCancelProbe, onJumpToLine }: Props) {
+export function SpeedTab({ trace, code, probe, onStartProbe, onCancelProbe, onJumpToLine, heat }: Props) {
   const done = probe.kind === 'done' ? probe : null;
   const running = probe.kind === 'running' ? probe : null;
   const points = done?.result.points ?? running?.progress.points ?? [];
@@ -124,11 +127,18 @@ export function SpeedTab({ trace, code, probe, onStartProbe, onCancelProbe, onJu
                   <td className="ln">{h.line}</td>
                   <td className="hot-bar"><span style={{ width: `${Math.max(2, h.share * 100)}%` }} /></td>
                   <td className="num">{fmtCount(h.count)}</td>
-                  <td className="src"><code>{clip((lines[h.line - 1] ?? '').trim(), 40)}</code></td>
+                  <td className="src"><code>{clip((lines[h.line - 1] ?? '').trim(), 70)}</code></td>
                 </tr>
               ))}
             </tbody>
           </table>
+        </>
+      )}
+
+      {heat && heat.size > 0 && code && (
+        <>
+          <h2>Heat map <span className="muted">(darker = runs more; click a line to jump to it)</span></h2>
+          <CodeView code={code} line={null} heat={heat} onLineClick={onJumpToLine} className="tall" />
         </>
       )}
     </div>

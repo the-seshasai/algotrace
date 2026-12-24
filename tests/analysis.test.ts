@@ -5,7 +5,8 @@ import { indexPointers, indexUsage, looksLikeIndexName, nodeLabels } from '../sr
 import { buildRecursionTree, repeatedCalls } from '../src/analysis/recursion';
 import type { Heap } from '../src/shared/heap';
 import type { Trace, Value } from '../src/shared/trace';
-import { layoutCallTree } from '../src/ui/layout/callTreeLayout';
+import { layoutCallTree, repeatSubtrees } from '../src/ui/layout/callTreeLayout';
+import { callCard, cardWidth, singleFunction } from '../src/ui/layout/callCards';
 import { cycleEntry, layoutLinkedLists } from '../src/ui/layout/listLayout';
 import { layoutTrees, treeRoots } from '../src/ui/layout/treeLayout';
 import { frameLocals } from '../src/ui/locals';
@@ -249,16 +250,47 @@ describe('with real traces', () => {
     expect(repeatedCalls(tree)).toEqual([{ key: 'maxDepth(null)', count: 6 }]);
   });
 
-  it('callTreeLayout: parents are centred over their children', () => {
+  it('callTreeLayout: parents centred over children, no overlaps, folding and the node cap', () => {
     const tree = buildRecursionTree(fib.steps);
-    const lay = layoutCallTree(tree);
+    const opts = { cardWidth: (id: number) => 60 + (id % 3) * 20, cardHeight: 40, gapX: 10 };
+    const lay = layoutCallTree(tree, opts);
+    const centre = (id: number) => lay.pos.get(id)!.x + lay.pos.get(id)!.w / 2;
     for (const n of tree.nodes.values()) {
       if (n.children.length === 0) continue;
-      const xs = n.children.map((c) => lay.pos.get(c)!.x);
-      expect(lay.pos.get(n.frameId)!.x).toBe((xs[0]! + xs.at(-1)!) / 2);
+      const xs = n.children.map(centre);
+      expect(centre(n.frameId)).toBeCloseTo((xs[0]! + xs.at(-1)!) / 2);
     }
-    expect(lay.width).toBe(8); // fib(5) has 8 leaves
-    expect(layoutCallTree(tree, 5).hidden).toBe(10);
+    // Cards on the same level never overlap.
+    const levels = new Map<number, { x: number; w: number }[]>();
+    for (const p of lay.pos.values()) levels.set(p.y, [...(levels.get(p.y) ?? []), p]);
+    for (const row of levels.values()) {
+      row.sort((a, b) => a.x - b.x);
+      for (let i = 1; i < row.length; i++) expect(row[i]!.x).toBeGreaterThanOrEqual(row[i - 1]!.x + row[i - 1]!.w + 10 - 1e-9);
+    }
+    expect(lay.shown).toBe(15); // fib(5) makes 15 calls
+    expect(layoutCallTree(tree, { ...opts, maxNodes: 5 }).hidden).toBe(10);
+    // Folding the root's first child hides its subtree (fib(4): 8 calls below it).
+    const root = tree.roots[0]!;
+    const first = tree.nodes.get(root)!.children[0]!;
+    const folded = layoutCallTree(tree, { ...opts, collapsed: new Set([first]) });
+    expect(folded.folded.get(first)).toBe(8);
+    expect(folded.shown).toBe(7);
+    // Subtrees that repeat an earlier call: fib(3) once, fib(2) twice (leaves aren't listed).
+    expect(repeatSubtrees(tree).size).toBe(3);
+  });
+
+  it('callCards: arguments wrap instead of being cut', () => {
+    const tree = buildRecursionTree(fib.steps);
+    const n = tree.nodes.get(tree.roots[0]!)!;
+    expect(singleFunction(tree)).toBe('fib');
+    expect(callCard(n, false).lines).toEqual(['n = 5']);
+    expect(callCard(n, true).lines).toEqual(['fib()', 'n = 5']);
+    const long = { ...n, args: ['alpha', 'beta', 'gamma', 'delta', 'eps'].map((name) => ({ name, value: { t: 'str', v: 'x'.repeat(12) } as Value, heap: {} })) };
+    const c = callCard(long, false);
+    expect(c.lines).toHaveLength(4);
+    expect(c.lines.at(-1)).toBe('+2 more');
+    expect(c.full).toContain('eps=');
+    expect(cardWidth(['n = 5'], '→ 5')).toBe(64);
   });
 
   it('3Sum: i/l/r attach to nums, and res is a matrix', () => {

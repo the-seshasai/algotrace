@@ -36,30 +36,31 @@ export function StepControls({ steps, step, setStep, playing, onTogglePlay, spee
   });
 
   if (!cur) return null;
-  const what =
-    cur.event === 'line' || cur.event === 'exception'
-      ? `${EVENT_TEXT[cur.event]} ${cur.line}`
-      : `${EVENT_TEXT[cur.event]} ${cur.func}()`;
   return (
     <div className="steps">
-      <div className="step-buttons">
-        <button onClick={() => go(0)} disabled={step === 0} title="First step" aria-label="First step">⏮</button>
-        <button onClick={() => go(step - 1)} disabled={step === 0} title="Previous (←)" aria-label="Previous">◀</button>
-        <button className="play" onClick={onTogglePlay} title="Play / pause (Space)" aria-label={playing ? 'Pause' : 'Play'}>
-          {playing ? '⏸' : '▶'}
-        </button>
-        <button onClick={() => go(step + 1)} disabled={step === last} title="Next (→)" aria-label="Next">▶|</button>
-        <button onClick={() => go(last)} disabled={step === last} title="Last step" aria-label="Last step">⏭</button>
-        <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))} aria-label="Speed" title="Steps per second">
-          {SPEEDS.map((s) => (
-            <option key={s} value={s}>{s}×/s</option>
-          ))}
-        </select>
-        <span className="step-label">
-          Step {step + 1} / {steps.length} · {what}
-        </span>
-      </div>
+      <button onClick={() => go(0)} disabled={step === 0} title="First step" aria-label="First step">⏮</button>
+      <button onClick={() => go(step - 1)} disabled={step === 0} title="Previous (←)" aria-label="Previous">◀</button>
+      <button className="play" onClick={onTogglePlay} title="Play / pause (Space)" aria-label={playing ? 'Pause' : 'Play'}>
+        {playing ? '⏸' : '▶'}
+      </button>
+      <button onClick={() => go(step + 1)} disabled={step === last} title="Next (→)" aria-label="Next">▶|</button>
+      <button onClick={() => go(last)} disabled={step === last} title="Last step" aria-label="Last step">⏭</button>
       <input type="range" min={0} max={last} value={step} onChange={(e) => go(Number(e.target.value))} aria-label="Step" />
+      <span className="step-label" title={`Step ${step + 1} of ${steps.length}`}>
+        {step + 1} / {steps.length}
+      </span>
+      <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))} aria-label="Speed" title="Steps per second">
+        {SPEEDS.map((s) => (
+          <option key={s} value={s}>{s}×/s</option>
+        ))}
+      </select>
     </div>
   );
+}
+
+/** What the current step is about to do, in words. */
+export function stepText(cur: Step): string {
+  return cur.event === 'line' || cur.event === 'exception'
+    ? `${EVENT_TEXT[cur.event]} ${cur.line}`
+    : `${EVENT_TEXT[cur.event]} ${cur.func}()`;
 }

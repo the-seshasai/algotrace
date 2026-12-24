@@ -1,6 +1,6 @@
 // Wrong-answer tools: compare with a reference, shrink the failing input,
 // expectation markers, and invariants.
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { showPlain } from '../analysis/values';
 import type { EdgeRun } from '../tracer/shrinker';
 import type { Outcome } from '../tracer/shrinker';
@@ -8,6 +8,20 @@ import type { useCheckTools } from './useCheckTools';
 import { clip } from './viz/svg';
 
 type Tools = ReturnType<typeof useCheckTools>;
+
+/** A tool's section; folds so the tab isn't one long scroll. */
+function Section({ title, defaultOpen, children }: { title: string; defaultOpen: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <section className={`sect${open ? ' open' : ''}`}>
+      <button className="sect-head" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="caret" aria-hidden="true">{open ? '▾' : '▸'}</span>
+        {title}
+      </button>
+      {open && <div className="sect-body">{children}</div>}
+    </section>
+  );
+}
 
 function OutcomeView({ o }: { o: Outcome }) {
   switch (o.kind) {
@@ -50,8 +64,7 @@ function EdgeSection({ t }: { t: Tools }) {
   const [showAll, setShowAll] = useState(false);
   const shown = showAll ? runs : failing;
   return (
-    <section>
-      <h2>Edge cases</h2>
+    <Section title="Edge cases" defaultOpen={true}>
       <div className="row">
         {e.kind === 'running' ? (
           <>
@@ -87,7 +100,7 @@ function EdgeSection({ t }: { t: Tools }) {
           </ul>
         </>
       )}
-    </section>
+    </Section>
   );
 }
 
@@ -96,19 +109,17 @@ function ExplainSection({ t }: { t: Tools }) {
   const s = t.explainState;
   if (!t.settings.enabled) {
     return (
-      <section>
-        <h2>Explain (Claude)</h2>
+      <Section title="Explain (Claude)" defaultOpen={true}>
         <div className="muted small">
           Optional: ask Claude which assumption in your code this input breaks. Off until you add your own API key.{' '}
           <button className="link" onClick={() => void chrome.runtime.openOptionsPage()}>Set up Explain</button>
         </div>
-      </section>
+      </Section>
     );
   }
   const prompt = preview ? t.explainPrompt() : null;
   return (
-    <section>
-      <h2>Explain (Claude)</h2>
+    <Section title="Explain (Claude)" defaultOpen={true}>
       <div className="row">
         {s.kind === 'running' ? (
           <button onClick={t.cancelExplain}>Stop</button>
@@ -130,7 +141,7 @@ function ExplainSection({ t }: { t: Tools }) {
         </div>
       )}
       {s.kind === 'error' && <div className="banner bad">{s.message}</div>}
-    </section>
+    </Section>
   );
 }
 
@@ -151,8 +162,7 @@ export function CheckTab({ t, onJumpToStep }: Props) {
   const shrinkDone = t.shrink.kind === 'done' ? t.shrink.result : null;
   return (
     <div className="check">
-      <section>
-        <h2>Reference solution</h2>
+      <Section title="Reference solution" defaultOpen={true}>
         <textarea
           className="ref"
           value={t.reference}
@@ -207,12 +217,11 @@ export function CheckTab({ t, onJumpToStep }: Props) {
             {t.notice}
           </div>
         )}
-      </section>
+      </Section>
 
       <EdgeSection t={t} />
 
-      <section>
-        <h2>Expectation markers</h2>
+      <Section title="Expectation markers" defaultOpen={t.markers.length > 0}>
         {t.markers.length === 0 ? (
           <div className="muted small">On the Variables tab, click 🎯 next to a variable and type the value you expected at that step.</div>
         ) : (
@@ -259,10 +268,9 @@ export function CheckTab({ t, onJumpToStep }: Props) {
             )}
           </div>
         )}
-      </section>
+      </Section>
 
-      <section>
-        <h2>Invariants</h2>
+      <Section title="Invariants" defaultOpen={t.invariants.trim() !== ''}>
         <textarea
           value={t.invariants}
           onChange={(e) => t.setInvariants(e.target.value)}
@@ -300,7 +308,7 @@ export function CheckTab({ t, onJumpToStep }: Props) {
             ))}
           </ul>
         )}
-      </section>
+      </Section>
       <ExplainSection t={t} />
     </div>
   );
