@@ -314,28 +314,4 @@ describe('language routing and display', () => {
     expect(verdictFor(5e7, 'python')).toBe('risky');
     expect(verdictFor(5e7, 'javascript')).toBe('ok');
   });
-
-  it('judges JavaScript code against a Python reference', async () => {
-    const { judgeOnce } = await import('../src/tracer/shrinker');
-    const { runSpecs } = await import('./helpers/tracer');
-    const { runJob } = await import('../src/tracer/js/engine');
-    const variant = (await import('@jitl/quickjs-wasmfile-release-sync')).default;
-    const { newQuickJSWASMModuleFromVariant } = await import('quickjs-emscripten-core');
-    const QJS = await newQuickJSWASMModuleFromVariant(variant);
-    const runner = {
-      async run(o: import('../src/tracer/client').RunOptions) {
-        const rb = o.recordBudget ?? 0, cb = o.countBudget ?? 300_000;
-        const trace = o.language === 'javascript'
-          ? JSON.parse(runJob(QJS, { id: 1, code: o.code, methodName: o.methodName, args: o.args, recordBudget: rb, countBudget: cb, typescript: !!o.typescript }))
-          : await runSpecs(o.code, o.methodName, JSON.stringify(o.args), rb, cb);
-        return { ok: true as const, trace, ms: 0 };
-      },
-    };
-    const buggy = js('var maxSubArray = function(nums) {', '    let best = 0, cur = 0;', '    for (const x of nums) { cur = Math.max(x, cur + x); best = Math.max(best, cur); }', '    return best;', '};');
-    const ref = 'class Solution:\n    def maxSubArray(self, nums):\n        return max(sum(nums[i:j]) for i in range(len(nums)) for j in range(i + 1, len(nums) + 1))\n';
-    const meta = { name: 'maxSubArray', params: [{ name: 'nums', type: 'integer[]' }] };
-    const j = { code: buggy, reference: ref, meta, unordered: false, codeLang: { language: 'javascript' as const, typescript: false }, refLang: { language: 'python' as const, typescript: false } };
-    expect(await judgeOnce(runner, j, '[-3,-1]')).toEqual({ kind: 'differs', user: 0, ref: -1 });
-    expect(await judgeOnce(runner, j, '[1,-2,3]')).toEqual({ kind: 'same', user: 3 });
-  });
 });

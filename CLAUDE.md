@@ -5,7 +5,7 @@ A Chrome extension (Manifest V3) that adds a side panel to leetcode.com. It read
 user's code and test input, runs the code in the browser with a line-by-line tracer,
 and shows how variables and data structures change, step by step. It also explains
 failures:
-- Wrong Answer: where the program's state first went against the user's expectation
+- Wrong Answer: step through the failing input, code beside the state, to see where it diverges
 - Time Limit Exceeded: which line/loop/recursion is hot, and why (infinite loop,
   repeated subproblems, too-slow complexity)
 - Failed Submit: auto-capture the failing test case and trace it
@@ -128,10 +128,6 @@ interface Trace {
   That is the infinite-loop signal. Hashing starts once a line ran 1,000 times and stops
   for a line once one state repeated 1,000 times (so `count` caps at 1,000; hashing every
   run made stuck loops ~10x slower to trace).
-- Invariants are analysis, not tracing: `checker.py` rebuilds each recorded step's locals
-  from the snapshot (copies, aliasing kept) and `eval`s the user's expressions. The harness
-  only keeps `LAST_TRACE`. Load the checker in its OWN module namespace — sharing globals
-  with harness.py silently replaced the harness's `_build`.
 - Speed numbers: Pyodide + tracer counts ~1M lines/s (recordBudget 0), ~0.6M/s while
   recording. Speed verdicts use line runs, not wall time (≤1e7 ok, ≤1e8 risky).
 
@@ -163,7 +159,7 @@ interface Trace {
 - Speed (Node QuickJS): ~1.5M lines/s counting only, ~1.0M/s while recording. Loop-state
   counts use a Map (`Object.keys(...).length` per hashed line made it 6x slower).
 - Speed verdict limits for JavaScript are 10x Python's (`limitsFor`): V8 vs CPython, a cautious
-  estimate, not measured. Invariants (checker) are Python-only for now.
+  estimate, not measured.
 
 ## C++ tracer (`src/tracer/native/`)
 - Toolchain: `@yowasp/clang` (Clang/LLD 22 compiled to wasm, with libc++ and a WASI sysroot),
@@ -191,8 +187,8 @@ interface Trace {
   recorded line. Stack: 16 MB (`-Wl,-z,stack-size`); wasm-ld's default 64 KB is too shallow.
 - Size: ~48 MB zipped / ~150 MB installed in total. Speed: ready ~2.6 s, then ~1.5-2 s per
   trace in Chromium (compile + run); hooked loops run ~390M lines/s counting.
-- Known gaps: each run recompiles (inputs are baked into `main`), so the complexity estimate,
-  shrinking and edge cases are slow for C/C++; no invariants; no exceptions.
+- Known gaps: each run recompiles (inputs are baked into `main`), so the complexity estimate
+  is slow for C/C++; no exceptions.
 
 ## C tracer (same worker and toolchain; `instrumentC.ts`, `driverC.ts`, `algotrace_c.h`)
 - The solution is compiled AS C (`config.json` cflags; `malloc` without a cast is C, not C++)
@@ -212,7 +208,7 @@ interface Trace {
   `returnSize`/`returnColumnSizes` are shown by what they point at.
 - Design problems in C: `typedef struct {...} LRUCache;` with `lRUCacheCreate`,
   `lRUCacheGet`, ... (class name with a lowercase first letter + capitalised method).
-- Not yet: uthash (LeetCode C allows it), arrays of structs by value, invariants.
+- Not yet: uthash (LeetCode C allows it), arrays of structs by value.
 
 ## LeetCode endpoints (confirmed on the live site, 2026-12-22)
 Real samples live in `tests/fixtures/judge/`; parsing is in `src/leetcode/judge.ts`.
@@ -234,19 +230,18 @@ Real samples live in `tests/fixtures/judge/`; parsing is in `src/leetcode/judge.
   is one list, one entry per op (`null` for void). The description writes Input/Output on their
   own lines, without a colon. Run/Submit responses for design problems: not captured yet.
 
-## Explain (Claude API)
-- `src/llm/explain.ts` is the only network call outside leetcode.com: official
-  `@anthropic-ai/sdk`, user's own key from `chrome.storage.local`, only on a click, with a
-  preview of the exact text first (`src/analysis/explainPrompt.ts`).
-- Default model `claude-opus-5-5`, adaptive thinking, explicit `output_config.effort`,
-  server-side fallbacks (`fallbacks: "default"`, beta `server-side-fallback-2026-07-01`);
-  check `stop_reason === "refusal"`.
-- Pin the client: `authToken: null`, `baseURL: 'https://api.anthropic.com'` — otherwise the
-  SDK can pick up ambient credentials/base URL from the environment (it did in Node tests).
+## Removed on purpose (2026-12-24)
+The Check tab (reference solution + input shrinking, edge cases, expectation markers,
+invariants) and Explain (Claude API, options page, `@anthropic-ai/sdk`) were removed at the
+user's request; they are in git history before that date. The extension now makes no network
+calls outside leetcode.com and needs no `storage` permission.
 
 ## UI principles
 - The user's problem is "my idea is right but I can't see where the code disagrees
   with it". Favor clarity over completeness.
+- Panel layout: compact top (input folds to one line, result chips), then tabs (Structures,
+  Variables, Recursion, Speed) and the step bar; below, the code on the left and the tab on
+  the right (`useSplit`: draggable, remembered), **Expand** hides the code.
 - Arrays: boxes with index labels; int locals the code subscripts a sequence with
   (`nums[write]`, `s[a:b]`, `for k in range(len(arr))`, `enumerate`) are drawn as arrows under
   that sequence, whatever they are called (`indexUsage` reads the source). Names that look like

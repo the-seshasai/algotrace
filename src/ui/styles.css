@@ -257,26 +257,7 @@ table.hot td.ln, table.hot td.num { text-align: right; color: var(--muted); whit
 td.hot-bar { width: 30%; }
 td.hot-bar span { display: block; height: 8px; background: rgb(230, 90, 0); border-radius: 2px; }
 
-/* ---- Phase 5: check tools ---- */
-.check { display: flex; flex-direction: column; gap: 10px; }
-.check { gap: 6px; }
-.check section.sect { border: 1px solid var(--border); border-radius: 6px; }
-.sect-head { display: flex; align-items: center; gap: 4px; width: 100%; text-align: left; border: none; border-radius: 6px;
-  background: var(--panel); font-weight: 600; padding: 6px 8px; }
-.sect.open .sect-head { border-bottom: 1px solid var(--border); border-radius: 6px 6px 0 0; }
-.sect-head .caret { color: var(--muted); }
-.sect-body { display: flex; flex-direction: column; gap: 6px; padding: 8px; }
-textarea.ref { font-size: 11px; }
-pre.tc { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 6px; max-height: 120px; overflow: auto; }
-.shrunk { display: flex; flex-direction: column; gap: 4px; }
-.markers, .invariants { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
-.markers li { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-.mark-btn { border: none; background: transparent; padding: 0 2px; font-size: 11px; opacity: .35; cursor: pointer; }
-.vt-row:hover .mark-btn, .mark-btn:focus { opacity: 1; }
-.mark-form { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 6px; padding: 6px; border: 1px dashed var(--accent); border-radius: 6px; }
-.mark-form input { font: 12px ui-monospace, monospace; padding: 2px 6px; border: 1px solid var(--border); border-radius: 4px; background: var(--panel); color: var(--fg); }
-
-/* ---- Phase 6: graphs, edge cases, explain ---- */
+/* ---- Phase 6: graphs ---- */
 .graph-canvas { width: 100%; height: 300px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }
 .graph-legend { display: flex; flex-wrap: wrap; gap: 8px; font-size: 11px; margin-top: 3px; }
 .lg::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 3px; vertical-align: -1px; border: 2px solid var(--edge); }
@@ -284,15 +265,6 @@ pre.tc { background: var(--panel); border: 1px solid var(--border); border-radiu
 .lg.queued::before { border-color: #0969da; }
 .lg.stacked::before { border-color: #8250df; }
 .lg.current::before { background: #ffd33d; border-color: #bf8700; }
-.edge-results { list-style: none; margin: 0; padding: 0; font-size: 12px; display: flex; flex-direction: column; gap: 2px; }
-.edge-results li { display: flex; gap: 6px; align-items: baseline; }
-.edge-results .tag { width: 1.4em; text-align: center; }
-.explain-out { white-space: pre-wrap; font-size: 12.5px; line-height: 1.5; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 8px; }
-pre.preview { max-height: 220px; overflow: auto; font-size: 11px; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 6px; }
-.options { max-width: 560px; margin: 0 auto; padding: 24px 16px; }
-.options label { display: flex; flex-direction: column; gap: 4px; }
-.options label.row { flex-direction: row; align-items: center; }
-input.wide { font: 13px ui-monospace, monospace; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: var(--fg); }
 
 /* Design problems: ops timeline and per-op summary */
 .ops { display: flex; gap: 4px; overflow-x: auto; padding: 4px 0 6px; margin: 4px 0; scrollbar-width: thin; }

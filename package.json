@@ -24,7 +24,6 @@
     "wxt": "^0.21.5"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.25.0",
     "@bjorn3/browser_wasi_shim": "^0.4.2",
     "@jitl/quickjs-wasmfile-release-sync": "^0.32.0",
     "@yowasp/clang": "^22.0.0-git20695-13",

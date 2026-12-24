@@ -8,7 +8,6 @@ import type { Trace } from '../../src/shared/trace';
 
 type Run = (code: string, method: string, args: string, rb: number, cb: number) => string;
 let runHarness: Promise<Run> | null = null;
-let runCheck: ((exprs: string) => string) | null = null;
 let runDesignFn: ((code: string, design: string, rb: number, cb: number) => string) | null = null;
 
 export const root = join(__dirname, '..', '..');
@@ -17,15 +16,6 @@ function harness(): Promise<Run> {
   runHarness ??= (async () => {
     const py = await loadPyodide({ stdout: () => {}, stderr: () => {} });
     py.runPython(readFileSync(join(root, 'src', 'tracer', 'harness.py'), 'utf8'));
-    // Same wiring as python.worker.ts: the checker reads the harness's LAST_TRACE.
-    py.globals.set('_CHECKER_SRC', readFileSync(join(root, 'src', 'tracer', 'checker.py'), 'utf8'));
-    py.runPython(`import types as _types
-_checker = _types.ModuleType('lcvd_checker')
-exec(_CHECKER_SRC, _checker.__dict__)
-_checker._TRACE_GETTER = lambda: LAST_TRACE
-check = _checker.check
-del _CHECKER_SRC`);
-    runCheck = py.globals.get('check') as (exprs: string) => string;
     runDesignFn = py.globals.get('run_design') as typeof runDesignFn;
     return py.globals.get('run') as Run;
   })();
@@ -55,12 +45,6 @@ export const py = (...lines: string[]) => lines.join('\n') + '\n';
 export async function runSpecs(code: string, method: string, argsJson: string, rb: number, cb: number): Promise<Trace> {
   const run = await harness();
   return JSON.parse(run(code, method, argsJson, rb, cb)) as Trace;
-}
-
-/** Invariant check against the last traced run (like TracerClient.checkInvariants). */
-export async function checkLast(exprs: string[]): Promise<{ results: import('../../src/tracer/protocol').InvariantResult[]; steps: number }> {
-  await harness();
-  return JSON.parse(runCheck!(JSON.stringify(exprs)));
 }
 
 /** Runs harness.run_design on a two-line design test case (what TracerClient.run does with `design`). */

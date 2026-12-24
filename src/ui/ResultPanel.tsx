@@ -6,7 +6,7 @@ import { clip } from './viz/svg';
 interface Props {
   trace: Trace;
   expected?: string;
-  expectedSource?: 'leetcode' | 'reference' | 'example' | null;
+  expectedSource?: 'leetcode' | 'example' | null;
   ms: number | null;
   /** Design problems: per-op views, and a way to jump to an op's first step. */
   ops?: OpView[];
@@ -48,9 +48,7 @@ export function ResultPanel({ trace, expected, expectedSource, ms, ops, onJumpSt
               <span className="muted">
                 {expectedSource === 'leetcode'
                   ? ' (from LeetCode)'
-                  : expectedSource === 'reference'
-                    ? ' (from your reference solution)'
-                    : " (from the problem's example; order may not matter)"}
+                  : " (from the problem's example; order may not matter)"}
               </span>
             </div>
           )}

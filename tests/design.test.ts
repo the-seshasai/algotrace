@@ -252,59 +252,7 @@ describe('opViews / firstWrongOp / opAtStep', () => {
   });
 });
 
-describe('Check tab for design problems: judgeOnce and shrinking by op', () => {
-  const runner = {
-    async run(o: import('../src/tracer/client').RunOptions) {
-      const { runDesignSpecs } = await import('./helpers/tracer');
-      return { ok: true as const, trace: await runDesignSpecs(o.code, JSON.stringify(o.design), o.recordBudget ?? 0, o.countBudget ?? 300_000), ms: 0 };
-    },
-  };
-  const NO_CONS = { sizes: {}, minSizes: {}, values: {}, boundedBy: {} } as unknown as import('../src/leetcode/constraints').Constraints;
-
-  it('compares per op against a reference class', async () => {
-    const { judgeOnce } = await import('../src/tracer/shrinker');
-    const j = { code: LRU(true), reference: LRU(false), meta: meta(lru), unordered: false };
-    const out = await judgeOnce(runner, j, lru.exampleTestcaseList[0]!);
-    expect(out).toEqual({ kind: 'differs', user: [null, null, null, 1, null, 2, null, -1, 3, 4], ref: [null, null, null, 1, null, -1, null, -1, 3, 4] });
-  });
-
-  it('shrinks the op sequence to the few ops that still break it', async () => {
-    const { shrinkInput } = await import('../src/tracer/shrinker');
-    const r = await shrinkInput(runner, {
-      code: LRU(true), reference: LRU(false), meta: meta(lru), unordered: false, constraints: NO_CONS, input: lru.exampleTestcaseList[0]!,
-    });
-    expect(r.stopped).toBe('minimal');
-    const [names] = r.best.split('\n');
-    // Needs: fill the cache, read the oldest key, insert one more (evicts), read the key that should have gone.
-    expect(JSON.parse(names!)).toEqual(['LRUCache', 'put', 'put', 'get', 'put', 'get']);
-    expect(r.bestOutcome.kind).toBe('differs');
-  });
-
-  it('never drops the constructor', async () => {
-    const { designShrinkCandidates } = await import('../src/analysis/shrink');
-    for (const c of designShrinkCandidates(['["S","a","b","c"]', '[[1],[2],[3],[4]]'], 1)) {
-      expect(JSON.parse(c[0]!)[0]).toBe('S');
-      expect(JSON.parse(c[1]!)[0]).toEqual([1]);
-    }
-    expect([...designShrinkCandidates(['["S","a","b","c"]', '[[1],[2],[3],[4]]'], 1)][0]).toEqual(['["S","a"]', '[[1],[2]]']);
-  });
-});
-
-describe('Explain prompt and Run splitting for design problems', () => {
-  it('lists the ops, flags the first wrong one and centers the trace there', async () => {
-    const { buildExplainPrompt } = await import('../src/analysis/explainPrompt');
-    const { opViews } = await import('../src/analysis/ops');
-    const { toLeetCode } = await import('../src/ui/format');
-    const tc = lru.exampleTestcaseList[0]!;
-    const t = await traceDesign(LRU(true), meta(lru), tc);
-    const expected = '[null, null, null, 1, null, -1, null, -1, 3, 4]';
-    const prompt = buildExplainPrompt({ code: LRU(true), input: tc, expected, trace: t, ops: opViews(t, toLeetCode, expected) });
-    expect(prompt).toContain('line 1 = operations, line 2 = their arguments');
-    expect(prompt).toContain('#6 get(2) -> 2   expected -1  WRONG');
-    expect(prompt).toContain('First wrong: op #6 get(2)');
-    expect(prompt).toMatch(/">>" marks step #\d+, the end of op #6 get\(2\), the first wrong op/);
-  });
-
+describe('Run splitting for design problems', () => {
   it('splits a Run of design cases two lines at a time', async () => {
     const { splitCases } = await import('../src/leetcode/judge');
     const a = '["S","push"]\n[[],[1]]';

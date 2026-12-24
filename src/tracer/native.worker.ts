@@ -42,10 +42,6 @@ self.onmessage = async (ev: MessageEvent<WorkerIn>) => {
     await ensureInit().catch(() => undefined);
     return;
   }
-  if (msg.type === 'check') {
-    post({ type: 'check_result', id: msg.id, json: JSON.stringify({ error: 'Invariants for C/C++ are not available yet.' }) });
-    return;
-  }
   const { job } = msg;
   try {
     const tc = await ensureInit();

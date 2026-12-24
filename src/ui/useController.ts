@@ -54,7 +54,7 @@ export function useController() {
   /** Bumped whenever something slow happened; the UI opens the Speed tab. */
   const [speedFocus, setSpeedFocus] = useState(0);
   const startProbeRef = useRef<() => void>(() => {});
-  const [expectedOverride, setExpectedOverride] = useState<{ input: string; expected?: string; source: 'leetcode' | 'reference' } | null>(null);
+  const [expectedOverride, setExpectedOverride] = useState<{ input: string; expected?: string; source: 'leetcode' } | null>(null);
   const [autoTrace, setAutoTraceState] = useState(() => localStorage.getItem('lcvd.autoTrace') !== 'off');
   const setAutoTrace = useCallback((on: boolean) => {
     localStorage.setItem('lcvd.autoTrace', on ? 'on' : 'off');
@@ -266,20 +266,14 @@ export function useController() {
     expectedOverride && expectedOverride.input === input
       ? expectedOverride.expected
       : exampleExpected;
-  const expectedSource: 'leetcode' | 'reference' | 'example' | null =
+  const expectedSource: 'leetcode' | 'example' | null =
     expectedOverride && expectedOverride.input === input && expected !== undefined
       ? expectedOverride.source
       : expected !== undefined
         ? 'example'
         : null;
 
-  /** Use this expected output for `forInput` (e.g. what the reference returned on a shrunk input). */
-  const setReferenceExpected = useCallback((forInput: string, expected: string) => {
-    setExpectedOverride({ input: forInput, expected, source: 'reference' });
-  }, []);
-
   return {
-    setReferenceExpected,
     pyStatus,
     ctx,
     pageError,
@@ -304,8 +298,6 @@ export function useController() {
     loadJudgeCase,
     autoTrace,
     setAutoTrace,
-    /** The tracer that made the current trace (invariants are checked against its last run). */
-    client: pool.get(tracedLang.language),
     tracedLang,
     pool,
     editorLang,

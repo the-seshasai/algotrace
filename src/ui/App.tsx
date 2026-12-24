@@ -13,8 +13,6 @@ import { preview, toLeetCode } from './format';
 import { CodeView } from './CodeView';
 import { JudgeBanner } from './JudgeBanner';
 import { SpeedTab } from './SpeedTab';
-import { CheckTab } from './CheckTab';
-import { useCheckTools } from './useCheckTools';
 import { heatLevels } from '../analysis/hotLines';
 import { layoutLinkedLists } from './layout/listLayout';
 import { frameLocals } from './locals';
@@ -27,7 +25,7 @@ import { ValueTree } from './ValueTree';
 import { RecursionTreeView } from './viz/RecursionTreeView';
 import { StructurePanel } from './viz/StructurePanel';
 
-type Tab = 'structures' | 'variables' | 'recursion' | 'speed' | 'check';
+type Tab = 'structures' | 'variables' | 'recursion' | 'speed';
 
 export function App() {
   const c = useController();
@@ -39,10 +37,7 @@ export function App() {
   const [frameSel, setFrameSel] = useState<number | null>(null);
   const [inputOpen, setInputOpen] = useState(true);
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const tools = useCheckTools(c);
   const split = useSplit();
-  const [marking, setMarking] = useState<{ name: string; value: string } | null>(null);
-  useEffect(() => setMarking(null), [c.step]);
   // A finished trace folds the input to one line, so the tabs get the room.
   useEffect(() => {
     if (c.trace) setInputOpen(false);
@@ -203,7 +198,6 @@ export function App() {
             {tabButton('variables', 'Variables')}
             {hasRecursion && tabButton('recursion', <>Recursion <span className="muted">{recTree.nodes.size}</span></>)}
             {tabButton('speed', <>Speed{c.trace.status === 'step_limit' && <span className="bad"> ●</span>}</>)}
-            {tabButton('check', <>Check{tools.markers.length > 0 && <span className="muted"> {tools.markers.length}</span>}</>)}
             <button
               className={`expand-btn${split.expanded ? ' on' : ''}`}
               aria-pressed={split.expanded}
@@ -268,38 +262,7 @@ export function App() {
                   heap={cur.heap}
                   changed={changedVars}
                   flashKey={cur.i}
-                  onMark={(name) => setMarking({ name, value: '' })}
                 />
-                {marking && (
-                  <form
-                    className="mark-form"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      if (!marking.value.trim()) return;
-                      tools.addMarker(c.step, frame, marking.name, marking.value.trim());
-                      setMarking(null);
-                    }}
-                  >
-                    <label>
-                      At step {c.step + 1}, I expected <code>{marking.name}</code> ={' '}
-                      <input
-                        autoFocus
-                        value={marking.value}
-                        onChange={(e) => setMarking({ ...marking, value: e.target.value })}
-                        placeholder="e.g. 5, [1, 2], 'ab', None"
-                        aria-label={`Expected value of ${marking.name}`}
-                      />
-                    </label>
-                    <button type="submit" className="primary">Add marker</button>
-                    <button type="button" onClick={() => setMarking(null)}>Cancel</button>
-                  </form>
-                )}
-                {tools.markers.length > 0 && (
-                  <div className="muted small">
-                    {tools.markers.length} marker(s) set. Check them on the{' '}
-                    <button className="link" onClick={() => setTab('check')}>Check tab</button>.
-                  </div>
-                )}
                 {cur.stdout && (
                   <>
                     <h2>Printed</h2>
@@ -310,7 +273,6 @@ export function App() {
               </>
             )}
             {tab === 'recursion' && hasRecursion && <RecursionTreeView tree={recTree} step={cur} onJump={jumpToStep} />}
-            {tab === 'check' && <CheckTab t={tools} onJumpToStep={jumpToStep} />}
             {tab === 'speed' && (
               <SpeedTab
                 trace={c.trace}

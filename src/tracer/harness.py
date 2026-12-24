@@ -376,9 +376,6 @@ def _solution_traceback(exc):
     return "\n".join(lines)
 
 
-LAST_TRACE = None  # the most recent trace (a dict), read by checker.py; nothing else
-
-
 def _new_trace():
     return {
         "version": 3,
@@ -399,8 +396,6 @@ def _finish(trace, tracer):
     repeats = tracer.loop_repeats()
     if repeats:
         trace["loopStateRepeats"] = repeats
-    global LAST_TRACE
-    LAST_TRACE = trace
     return json.dumps(trace, allow_nan=False)
 
 

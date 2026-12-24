@@ -6,8 +6,6 @@ import type { Trace } from '../shared/trace';
 import {
   DEFAULT_COUNT_BUDGET,
   DEFAULT_RECORD_BUDGET,
-  type CheckOutcome,
-  type InvariantResult,
   type TraceJob,
   type WorkerIn,
   type WorkerOut,
@@ -46,17 +44,6 @@ export class TracerClient {
   private nextId = 1;
   private pending = new Map<number, (o: RunOutcome) => void>();
   private readyListeners: ((ok: boolean, info: string) => void)[] = [];
-  private checks = new Map<number, (o: CheckOutcome) => void>();
-
-  /** Evaluate invariants against this worker's last trace (see checker.py). */
-  checkInvariants(exprs: string[]): Promise<CheckOutcome> {
-    if (!this.worker) return Promise.resolve({ ok: false, error: 'No trace in memory (the tracer was restarted). Trace again.' });
-    const id = this.nextId++;
-    return new Promise((resolve) => {
-      this.checks.set(id, resolve);
-      this.worker!.postMessage({ type: 'check', id, exprs } satisfies WorkerIn);
-    });
-  }
 
   onReady(fn: (ok: boolean, info: string) => void): void {
     this.readyListeners.push(fn);
@@ -104,8 +91,6 @@ export class TracerClient {
     this.worker = null;
     for (const [, done] of this.pending) done({ ok: false, killed: true, error: 'Tracer was stopped.' });
     this.pending.clear();
-    for (const [, done] of this.checks) done({ ok: false, error: 'Tracer was stopped.' });
-    this.checks.clear();
   }
 
   private ensureWorker(): Worker {
@@ -143,13 +128,6 @@ export class TracerClient {
         } catch (e) {
           done?.({ ok: false, error: `Bad trace JSON: ${String(e)}` });
         }
-        return;
-      }
-      case 'check_result': {
-        const done = this.checks.get(m.id);
-        this.checks.delete(m.id);
-        const body = JSON.parse(m.json) as { error?: string; results?: InvariantResult[]; steps?: number };
-        done?.(body.error ? { ok: false, error: body.error } : { ok: true, results: body.results ?? [], steps: body.steps ?? 0 });
         return;
       }
       case 'run_error': {
