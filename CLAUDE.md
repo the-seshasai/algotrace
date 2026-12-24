@@ -1,4 +1,4 @@
-# LeetCode Visual Debugger — Browser Extension
+# AlgoTrace — visual debugger for LeetCode (browser extension)
 
 ## What this is
 A Chrome extension (Manifest V3) that adds a side panel to leetcode.com. It reads the

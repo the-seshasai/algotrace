@@ -16,7 +16,7 @@ function Options() {
   };
   return (
     <div className="app options">
-      <h1>LeetCode Visual Debugger — Explain</h1>
+      <h1>AlgoTrace — Explain</h1>
       <p className="muted">
         "Explain" asks Claude which assumption in your code a failing input breaks. It is off until you turn it on
         here. When you click Explain, your code, the failing input and a short part of the trace are sent to the

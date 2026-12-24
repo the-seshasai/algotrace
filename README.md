@@ -1,11 +1,13 @@
 <p align="center">
-  <img src="assets/logo.svg" width="112" alt="LeetCode Visual Debugger logo">
+  <img src="assets/logo.svg" width="112" alt="AlgoTrace logo">
 </p>
 
-<h1 align="center">LeetCode Visual Debugger</h1>
+<h1 align="center">AlgoTrace</h1>
+
+<p align="center"><b>A visual debugger for LeetCode.</b> Not affiliated with or endorsed by LeetCode.</p>
 
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue.svg" alt="GPL-3.0 license"></a>
   <img src="https://img.shields.io/badge/Chrome-Manifest%20V3-4285F4.svg" alt="Chrome MV3">
   <img src="https://img.shields.io/badge/language-Python%203-3776AB.svg" alt="Python 3">
 </p>
@@ -14,7 +16,7 @@
   <img src="docs/media/live-linked-list.gif" width="720" alt="Stepping through Reverse Linked List on leetcode.com">
 </p>
 
-A Chrome extension that runs your LeetCode solution step by step, in a side panel next to
+AlgoTrace is a Chrome extension that runs your LeetCode solution step by step, in a side panel next to
 the problem. It shows how every variable, array, linked list, tree and graph changes, and
 helps you see where your code stops doing what you meant it to do.
 
@@ -60,8 +62,8 @@ The extension isn't on the Chrome Web Store yet, so you build it and load it you
 You need [Node.js](https://nodejs.org/) 20 or newer and Git.
 
 ```bash
-git clone https://github.com/the-seshasai/leetcode-visual-debugger.git
-cd leetcode-visual-debugger
+git clone https://github.com/the-seshasai/algotrace.git
+cd algotrace
 npm install
 npm run build
 ```
@@ -267,4 +269,18 @@ and [Cytoscape.js](https://js.cytoscape.org/).
 
 ## License
 
-[MIT](LICENSE). Not affiliated with or endorsed by LeetCode.
+Copyright (C) 2026 the-seshasai
+
+AlgoTrace is free software: you can redistribute it and/or modify it under the terms of
+the [GNU General Public License](LICENSE) as published by the Free Software Foundation,
+either version 3 of the License, or (at your option) any later version. It is distributed
+in the hope that it will be useful, but WITHOUT ANY WARRANTY; see the license for details.
+
+In short: you may use, study, share and change it, but if you distribute a changed version
+you must release its source under the same license.
+
+Earlier versions, up to and including commit b8ea8f7, were released under the MIT license
+and remain available under it.
+
+"LeetCode" is a trademark of its owner. AlgoTrace is an independent project and is not
+affiliated with or endorsed by LeetCode.

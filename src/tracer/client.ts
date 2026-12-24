@@ -96,7 +96,7 @@ export class TracerClient {
     const w = new Worker(new URL('./python.worker.ts', import.meta.url), { type: 'module' });
     w.onmessage = (ev: MessageEvent<WorkerOut>) => this.handle(ev.data);
     w.onerror = (ev) => {
-      console.error('[LCVD] worker error', ev);
+      console.error('[AlgoTrace] worker error', ev);
       this.readyListeners.forEach((f) => f(false, ev.message || 'Worker failed to start'));
     };
     w.postMessage({ type: 'init' } satisfies WorkerIn);

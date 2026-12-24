@@ -26,7 +26,7 @@ export function toggleDock(panelUrl: string): void {
   close.addEventListener('click', () => wrap.remove());
   const frame = document.createElement('iframe');
   frame.src = panelUrl;
-  frame.title = 'LeetCode Visual Debugger';
+  frame.title = 'AlgoTrace';
   frame.allow = 'clipboard-write'; // "Copy for LeetCode" in the docked panel
   Object.assign(frame.style, { width: '100%', height: '100%', border: 'none' } satisfies Partial<CSSStyleDeclaration>);
   wrap.append(frame, close);

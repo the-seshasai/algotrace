@@ -73,7 +73,7 @@ export function App() {
   return (
     <div className="app" style={animStyle}>
       <header>
-        <h1>{problem?.title ?? 'LeetCode Visual Debugger'}</h1>
+        <h1>{problem?.title ?? 'AlgoTrace'}</h1>
         <span className={`py ${c.pyStatus.ok === false ? 'bad' : c.pyStatus.ok ? 'ok' : 'muted'}`}>{c.pyStatus.info}</span>
       </header>
 

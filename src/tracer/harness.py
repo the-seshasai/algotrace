@@ -1,5 +1,5 @@
 """
-LeetCode Visual Debugger: Python tracer harness.
+AlgoTrace: Python tracer harness.
 
 The tracer ONLY records (see CLAUDE.md). It emits a Trace (version 2) as a JSON string.
 Entry point: run(code, method, args_json, record_budget, count_budget) -> str

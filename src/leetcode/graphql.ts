@@ -38,7 +38,7 @@ function parseMeta(raw: string | null | undefined): ProblemMeta | null {
   try {
     return JSON.parse(raw) as ProblemMeta;
   } catch {
-    console.warn('[LCVD] could not parse metaData:', raw);
+    console.warn('[AlgoTrace] could not parse metaData:', raw);
     return null;
   }
 }
@@ -60,8 +60,8 @@ export async function fetchProblem(slug: string): Promise<ProblemInfo> {
   const body: unknown = await res.json().catch(() => null);
   const q = (body as { data?: { question?: RawQuestion | null } } | null)?.data?.question;
   if (!res.ok || !q) {
-    console.warn('[LCVD] unexpected GraphQL response', res.status, body);
-    throw new Error(`LeetCode GraphQL returned ${res.status}; see the page console for "[LCVD]" logs.`);
+    console.warn('[AlgoTrace] unexpected GraphQL response', res.status, body);
+    throw new Error(`LeetCode GraphQL returned ${res.status}; see the page console for "[AlgoTrace]" logs.`);
   }
 
   const examples = q.exampleTestcaseList?.length

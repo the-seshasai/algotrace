@@ -69,7 +69,7 @@ export function watchJudge(onResult: (r: RawJudge) => void, target: { fetch: Fet
     try {
       const url = urlOf(input);
       if (RUN_URL.test(url) || SUBMIT_URL.test(url) || CHECK_URL.test(url)) {
-        inspect(url, init, res).catch((e: unknown) => console.warn('[LCVD] could not read judge response', url, e));
+        inspect(url, init, res).catch((e: unknown) => console.warn('[AlgoTrace] could not read judge response', url, e));
       }
     } catch {
       /* never break LeetCode */
